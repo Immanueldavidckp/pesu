@@ -1,0 +1,3500 @@
+Embedded Firmware Laboratory Manual
+
+EMBEDDED FIRMWARE
+
+LABORATORY MANUAL
+
+Target Hardware
+
+Texas Instruments TMS320F280049C — LAUNCHXL-F280049C
+
+STMicroelectronics STM32F767ZIT6 — NUCLEO-F767ZI
+
+STMicroelectronics STM32F103C8T6 — CAN Communication Training Kit
+
+STMicroelectronics STM32F405RGT6 — JAN-KAI Motor Training Kit
+
+Prepared By
+
+IMMANUEL DAVID
+
+SRN: BPUC26GTEFDA006
+
+Reference ID
+
+GTE-FD-01
+
+Development Environment
+
+Code Composer Studio
+
+STM32CubeIDE
+
+# List of Experiments
+
+| No. | Experiment |
+| :-: | :-: |
+| 1 | DAC\_TRIANGLE |
+| 2 | DAC\_SINE |
+| 3 | DAC\_STAIRCASE |
+| 4 | DAC\_RAMP |
+| 5 | DAC\_TRIANGLE |
+| 6 | DAC\_SINE |
+| 7 | DAC\_STAIRCASE |
+| 8 | DAC\_RAMP |
+| 9 | CAN\_FRONT\_LIGHT |
+| 10 | BLDC\_MOTOR\_SPEED |
+| 11 | CAN\_MASTER\_UART |
+| 12 | BLDC\_MOTOR\_DIRECTION |
+
+# Experiment 1: DAC\_TRIANGLE
+
+## 1.1 AIM
+
+To configure the 12-bit buffered digital-to-analog converter DACA of the Texas Instruments TMS320F280049C through SysConfig and the C2000Ware Driverlib API, and to synthesise a symmetric triangular voltage on the DACA\_OUT pin by stepping the DAC shadow register up and down in software at a fixed 25 µs update interval. The exercise introduces the DAC reference, load-mode and shadow-register model that the following three C2000 experiments reuse, and shows how the output frequency follows from the step size and the update interval.
+
+## 1.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Board | LAUNCHXL-F280049C LaunchPad (TMS320F280049C, C28x 32-bit real-time MCU) |
+| IDE | Code Composer Studio with the integrated SysConfig tool (C2000Ware 26.01.00.00 Driverlib) |
+| Interfacing | Micro-USB cable (XDS110 on-board JTAG debug probe and power) |
+| Instrument | Rigol DHO802 digital storage oscilloscope (70 MHz, 12-bit) with a 10× passive probe |
+
+## 1.3 Configuration
+
+| SysConfig Item | Value |
+| :-: | :-: |
+| Module / instance | /driverlib/dac.js — instance name DAC0 |
+| DAC Instance | DACA |
+| Reference Voltage | VDAC reference voltage |
+| Load Mode | Load on next SYSCLK |
+| Shadow Value (initial) | 0 |
+| Enable Output | Enabled |
+| Lock DAC Registers | None |
+| DAC Device Pin Name | 23: A0/B15/C15/DACA\_OUT |
+
+The same SysConfig set-up is used for all four C2000 DAC experiments (1 to 4); only the waveform code changes. The DAC output voltage is V\_OUT = V\_REF × DACVAL / 4096. DAC\_setShadowValue() writes the shadow register DACVALS, and with the load mode set to "Load on next SYSCLK" the value moves to the active register DACVALA one system clock later, so every write appears at the pin almost immediately. SysConfig reports that the valid output range is 0.3 V to VDDA − 0.3 V; codes that map outside this window are compressed by the output buffer, which slightly rounds the corners of the waveform.
+
+Figure 1.1: SysConfig — DAC instance on DACA with VDAC reference, load on next SYSCLK and output enabled on pin 23 (A0/B15/C15/DACA\_OUT)
+
+Figure 1.1 shows the instance under its default name myDAC0. Rename it to DAC0 before saving, so that the generated board.h defines DAC0\_BASE, the symbol used by the source code.
+
+## 1.4 Execution Procedure
+
+1\. Project setup: Open Code Composer Studio and create the dac project targeting the TMS320F280049C with the C2000Ware Driverlib and SysConfig support packages enabled.
+
+2\. SysConfig setup: Open lab\_f28004x\_launchpad.syscfg, add one instance under ANALOG → DAC, select DACA, VDAC reference voltage and Load on next SYSCLK, set the shadow value to 0 and tick Enable Output. Rename the instance to DAC0, save, and confirm that board.c and board.h are regenerated without conflicts.
+
+3\. Waveform selection: In the application source (c2000/main.c in the course repository) set \#define WAVE WAVE\_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.
+
+4\. Source implementation: Call Device\_init(), Device\_initGPIO(), Interrupt\_initModule(), Interrupt\_initVectorTable() and Board\_init(). In the endless loop write dacValue to the shadow register, add dir × 32, reverse dir at 4095 and at 0, and wait 25 µs.
+
+5\. Build: Build the project and confirm zero errors and zero warnings.
+
+6\. Probe the output: Connect the oscilloscope probe tip to the DACA\_OUT pin (shared with ADCINA0) and the ground clip to a LaunchPad GND pin. Set the channel attenuation to match the probe (10×).
+
+7\. Flash and verify: Launch the debug session, load the program, press Resume and record the shape, minimum and maximum voltage and frequency of the waveform.
+
+## 1.5 Source Code
+
+// AUTHOR: IMMANUEL DAVID
+
+// REF: GTE-FD-01
+
+// PROJECT: DAC TRIANGLE WAVE — LAUNCHXL-F280049C (LAB 1)
+
+\#include "driverlib.h"
+
+\#include "device.h"
+
+\#include "board.h"
+
+int32\_t dacValue = 0;
+
+int16\_t dir = 1;
+
+void main(void)
+
+{
+
+Device\_init();
+
+Device\_initGPIO();
+
+Interrupt\_initModule();
+
+Interrupt\_initVectorTable();
+
+Board\_init();
+
+while(1)
+
+{
+
+DAC\_setShadowValue(DAC0\_BASE, (uint16\_t)dacValue);
+
+dacValue += dir \* 32;
+
+if(dacValue \>= 4095) { dacValue = 4095; dir = -1; }
+
+if(dacValue \<= 0) { dacValue = 0; dir = 1; }
+
+DEVICE\_DELAY\_US(25);
+
+}
+
+}
+
+// End of File
+
+## 1.6 Expected Output
+
+Waveform shape: A symmetric triangle: 128 rising steps of 32 LSB from code 0 to 4064, the clamped peak at 4095, then 127 falling steps back to 0.
+
+Amplitude: From 0 V to the full-scale reference, each step being 32/4096 of V\_REF (about 26 mV at 3.3 V) — too fine to be seen as a staircase at normal time-base settings. The extremes are slightly rounded by the 0.3 V / VDDA − 0.3 V output limits.
+
+Frequency: About 256 updates per cycle × 25 µs ≈ 6.4 ms, i.e. close to 156 Hz. The shadow write and the comparisons add a little time to every update, so the measured frequency is slightly lower.
+
+CPU behaviour: The CPU stays inside DEVICE\_DELAY\_US() for the whole waveform. Updating the DAC from a timer interrupt or an ePWM event would free it for other work.
+
+## 1.7 Observed Output
+
+The DACA output was probed on channel 2 of a Rigol DHO802 oscilloscope. The capture in Figure 1.2 shows a clean, symmetric triangle with straight rising and falling edges and sharp turning points at both extremes. No individual steps are visible, because each step is only 32 LSB.
+
+The vertical readings in the capture peak at about 330 mV. The scope channel was left at 1× attenuation while a 10× probe was connected, so every on-screen voltage is one-tenth of the true value; the actual swing at the DACA\_OUT pin is therefore about 0 V to 3.3 V, i.e. the full scale of the converter.
+
+Figure 1.2: Oscilloscope capture — triangular DAC output on the TMS320F280049C (20 ms/div)
+
+## 1.8 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. The DACA converter of the TMS320F280049C was configured through SysConfig with the VDAC reference and immediate (next SYSCLK) loading, and a triangular waveform was generated in software by moving the shadow register up and down in fixed steps. The experiment shows that the waveform frequency is set by the number of updates per cycle multiplied by the update interval, and that a fine step size gives a visually continuous output.
+
+# Experiment 2: DAC\_SINE
+
+## 2.1 AIM
+
+To generate a sinusoidal voltage on the DACA output of the TMS320F280049C by evaluating 256 samples per cycle with the single-precision sinf() function, scaling them to the 12-bit range around the mid-scale code 2048, and writing each sample to the DAC shadow register at a fixed 25 µs interval. The exercise introduces amplitude and offset scaling of a bipolar signal for a unipolar converter, and shows the cost of computing trigonometric values at run time compared with a pre-computed look-up table.
+
+## 2.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Board | LAUNCHXL-F280049C LaunchPad (TMS320F280049C, C28x 32-bit real-time MCU) |
+| IDE | Code Composer Studio with the integrated SysConfig tool (C2000Ware 26.01.00.00 Driverlib) |
+| Interfacing | Micro-USB cable (XDS110 on-board JTAG debug probe and power) |
+| Instrument | Rigol DHO802 digital storage oscilloscope (70 MHz, 12-bit) with a 10× passive probe |
+
+## 2.3 Configuration
+
+| SysConfig Item | Value |
+| :-: | :-: |
+| Module / instance | /driverlib/dac.js — instance name DAC0 |
+| DAC Instance | DACA |
+| Reference Voltage | VDAC reference voltage |
+| Load Mode | Load on next SYSCLK |
+| Shadow Value (initial) | 0 |
+| Enable Output | Enabled |
+| Lock DAC Registers | None |
+| DAC Device Pin Name | 23: A0/B15/C15/DACA\_OUT |
+
+The same SysConfig set-up is used for all four C2000 DAC experiments (1 to 4); only the waveform code changes. The DAC output voltage is V\_OUT = V\_REF × DACVAL / 4096. DAC\_setShadowValue() writes the shadow register DACVALS, and with the load mode set to "Load on next SYSCLK" the value moves to the active register DACVALA one system clock later, so every write appears at the pin almost immediately. SysConfig reports that the valid output range is 0.3 V to VDDA − 0.3 V; codes that map outside this window are compressed by the output buffer, which slightly rounds the corners of the waveform.
+
+Figure 2.1: SysConfig — DAC instance on DACA with VDAC reference, load on next SYSCLK and output enabled on pin 23 (A0/B15/C15/DACA\_OUT)
+
+Figure 2.1 shows the instance under its default name myDAC0. Rename it to DAC0 before saving, so that the generated board.h defines DAC0\_BASE, the symbol used by the source code.
+
+| Parameter | Value |
+| :-: | :-: |
+| Waveform selection | \#define WAVE WAVE\_SINE |
+| Samples per cycle | 256 |
+| Sample equation | DACVAL = 2048 + 2047 × sin(2π·i / 256), giving codes 1 to 4095 |
+| Update interval | 25 µs delay plus the execution time of sinf() |
+| Library | math.h — sinf() on the C28x FPU32 |
+
+## 2.4 Execution Procedure
+
+1\. Project setup: Open the dac project in Code Composer Studio, targeting the TMS320F280049C with the C2000Ware Driverlib and SysConfig support packages enabled.
+
+2\. SysConfig check: Open lab\_f28004x\_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.
+
+3\. Waveform selection: In the application source (c2000/main.c in the course repository) set \#define WAVE WAVE\_SINE. The file holds all four DAC programs; only the selected block is compiled.
+
+4\. Source implementation: Include math.h. For i = 0 … 255 compute 2048 + 2047 × sinf(2π·i/256), write the result to the DAC shadow register and wait 25 µs; repeat forever.
+
+5\. Build: Build the project and confirm zero errors and zero warnings.
+
+6\. Probe the output: Connect the oscilloscope probe tip to the DACA\_OUT pin (shared with ADCINA0) and the ground clip to a LaunchPad GND pin. Set the channel attenuation to match the probe (10×).
+
+7\. Flash and verify: Launch the debug session, load the program, press Resume and record the shape, minimum and maximum voltage and frequency of the waveform.
+
+## 2.5 Source Code
+
+// AUTHOR: IMMANUEL DAVID
+
+// REF: GTE-FD-01
+
+// PROJECT: DAC SINE WAVE — LAUNCHXL-F280049C (LAB 2)
+
+\#include "driverlib.h"
+
+\#include "device.h"
+
+\#include "board.h"
+
+\#include \<math.h\>
+
+void main(void)
+
+{
+
+Device\_init();
+
+Device\_initGPIO();
+
+Interrupt\_initModule();
+
+Interrupt\_initVectorTable();
+
+Board\_init();
+
+uint16\_t i;
+
+while(1)
+
+{
+
+for(i = 0; i \< 256; i++)
+
+{
+
+DAC\_setShadowValue(DAC0\_BASE,
+
+(uint16\_t)(2048 + 2047 \*
+
+sinf(6.2831853f \* i / 256)));
+
+DEVICE\_DELAY\_US(25);
+
+}
+
+}
+
+}
+
+// End of File
+
+## 2.6 Expected Output
+
+Waveform shape: A sinusoid built from 256 discrete samples per cycle, centred on code 2048 (about V\_REF / 2).
+
+Amplitude: From code 1 to code 4095, i.e. close to the full reference range. The peaks are slightly flattened by the 0.3 V / VDDA − 0.3 V output limits.
+
+Frequency: At most 1 / (256 × 25 µs) ≈ 156 Hz. Because sinf() is evaluated for every sample, each update takes longer than 25 µs and the measured frequency is somewhat lower. A table of 256 pre-computed codes removes this overhead.
+
+Resolution: At fast time-base settings the 256 samples per cycle appear as individual points, showing that the DAC output is a sampled signal.
+
+## 2.7 Observed Output
+
+The DACA output was probed on channel 2 of the Rigol DHO802. The capture in Figure 2.2 shows a continuous sinusoid with smooth zero crossings and rounded peaks; the individual samples are visible as dots along the trace, which shows the discrete-time nature of the DAC output.
+
+The vertical readings in the capture peak at about 330 mV. The scope channel was left at 1× attenuation while a 10× probe was connected, so every on-screen voltage is one-tenth of the true value; the actual swing at the DACA\_OUT pin is therefore about 0 V to 3.3 V, i.e. the full scale of the converter.
+
+Figure 2.2: Oscilloscope capture — sinusoidal DAC output; the discrete samples are visible as dots along the trace
+
+## 2.8 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. A sinusoid was generated on the DACA output of the TMS320F280049C by offsetting and scaling a computed sine to the unipolar 12-bit range of the converter. The experiment shows how the number of samples per cycle and the time spent per sample set the output frequency, and why a look-up table is preferred when a stable frequency is required.
+
+# Experiment 3: DAC\_STAIRCASE
+
+## 3.1 AIM
+
+To generate a rising and falling staircase voltage on the DACA output of the TMS320F280049C by stepping the DAC code in large increments of 256 LSB and holding each level for 500 µs. The exercise makes the quantisation of the converter directly visible, and relates the step height to the code increment and the reference voltage, and the step width to the software delay.
+
+## 3.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Board | LAUNCHXL-F280049C LaunchPad (TMS320F280049C, C28x 32-bit real-time MCU) |
+| IDE | Code Composer Studio with the integrated SysConfig tool (C2000Ware 26.01.00.00 Driverlib) |
+| Interfacing | Micro-USB cable (XDS110 on-board JTAG debug probe and power) |
+| Instrument | Rigol DHO802 digital storage oscilloscope (70 MHz, 12-bit) with a 10× passive probe |
+
+## 3.3 Configuration
+
+| SysConfig Item | Value |
+| :-: | :-: |
+| Module / instance | /driverlib/dac.js — instance name DAC0 |
+| DAC Instance | DACA |
+| Reference Voltage | VDAC reference voltage |
+| Load Mode | Load on next SYSCLK |
+| Shadow Value (initial) | 0 |
+| Enable Output | Enabled |
+| Lock DAC Registers | None |
+| DAC Device Pin Name | 23: A0/B15/C15/DACA\_OUT |
+
+The same SysConfig set-up is used for all four C2000 DAC experiments (1 to 4); only the waveform code changes. The DAC output voltage is V\_OUT = V\_REF × DACVAL / 4096. DAC\_setShadowValue() writes the shadow register DACVALS, and with the load mode set to "Load on next SYSCLK" the value moves to the active register DACVALA one system clock later, so every write appears at the pin almost immediately. SysConfig reports that the valid output range is 0.3 V to VDDA − 0.3 V; codes that map outside this window are compressed by the output buffer, which slightly rounds the corners of the waveform.
+
+Figure 3.1: SysConfig — DAC instance on DACA with VDAC reference, load on next SYSCLK and output enabled on pin 23 (A0/B15/C15/DACA\_OUT)
+
+Figure 3.1 shows the instance under its default name myDAC0. Rename it to DAC0 before saving, so that the generated board.h defines DAC0\_BASE, the symbol used by the source code.
+
+| Parameter | Value |
+| :-: | :-: |
+| Waveform selection | \#define WAVE WAVE\_STAIR |
+| Code increment | 256 LSB (V\_REF / 16 per step) |
+| Hold time per level | 500 µs |
+| Turning points | Clamped to 4095 at the top and 0 at the bottom |
+
+## 3.4 Execution Procedure
+
+1\. Project setup: Open the dac project in Code Composer Studio, targeting the TMS320F280049C with the C2000Ware Driverlib and SysConfig support packages enabled.
+
+2\. SysConfig check: Open lab\_f28004x\_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.
+
+3\. Waveform selection: In the application source (c2000/main.c in the course repository) set \#define WAVE WAVE\_STAIR. The file holds all four DAC programs; only the selected block is compiled.
+
+4\. Source implementation: In the endless loop write dacValue to the shadow register, add dir × 256, clamp to 4095 and reverse at the top, clamp to 0 and reverse at the bottom, then wait 500 µs.
+
+5\. Build: Build the project and confirm zero errors and zero warnings.
+
+6\. Probe the output: Connect the oscilloscope probe tip to the DACA\_OUT pin (shared with ADCINA0) and the ground clip to a LaunchPad GND pin. Set the channel attenuation to match the probe (10×).
+
+7\. Flash and verify: Launch the debug session, load the program, press Resume and record the shape, minimum and maximum voltage and frequency of the waveform.
+
+## 3.5 Source Code
+
+// AUTHOR: IMMANUEL DAVID
+
+// REF: GTE-FD-01
+
+// PROJECT: DAC STAIRCASE WAVE — LAUNCHXL-F280049C (LAB 3)
+
+\#include "driverlib.h"
+
+\#include "device.h"
+
+\#include "board.h"
+
+int32\_t dacValue = 0;
+
+int16\_t dir = 1;
+
+void main(void)
+
+{
+
+Device\_init();
+
+Device\_initGPIO();
+
+Interrupt\_initModule();
+
+Interrupt\_initVectorTable();
+
+Board\_init();
+
+while(1)
+
+{
+
+DAC\_setShadowValue(DAC0\_BASE, dacValue);
+
+dacValue += dir \* 256;
+
+if(dacValue \>= 4095) { dacValue = 4095; dir = -1; }
+
+if(dacValue \<= 0) { dacValue = 0; dir = 1; }
+
+DEVICE\_DELAY\_US(500);
+
+}
+
+}
+
+// End of File
+
+## 3.6 Expected Output
+
+Waveform shape: A symmetric staircase: 16 rising levels (codes 0, 256 … 3840), the clamped top level 4095, then 15 falling levels (3839 … 255) back to 0 — 32 levels per cycle.
+
+Step height: 256/4096 × V\_REF = V\_REF / 16, about 206 mV at 3.3 V, with flat treads and sharp risers.
+
+Period: 32 levels × 500 µs ≈ 16 ms, i.e. close to 62.5 Hz.
+
+Transitions: Each riser is limited only by the settling time of the DAC buffer (a few microseconds), so the edges appear vertical at millisecond time-base settings.
+
+## 3.7 Observed Output
+
+The DACA output was probed on channel 2 of the Rigol DHO802. The capture in Figure 3.2 shows a symmetric staircase that rises and falls in discrete, flat-topped levels with sharp transitions between them; small transients are visible at the edge of each step as the output settles.
+
+The vertical readings in the capture peak at about 330 mV. The scope channel was left at 1× attenuation while a 10× probe was connected, so every on-screen voltage is one-tenth of the true value; the actual swing at the DACA\_OUT pin is therefore about 0 V to 3.3 V, i.e. the full scale of the converter.
+
+Figure 3.2: Oscilloscope capture — staircase DAC output with discrete flat-topped levels (20 ms/div)
+
+## 3.8 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. A staircase waveform was produced on the DACA output by stepping the 12-bit code in large increments and holding each level with a software delay. The experiment makes the quantised nature of a DAC visible and shows that the step height is fixed by the code increment and the reference voltage, while the step width is fixed by the delay.
+
+# Experiment 4: DAC\_RAMP
+
+## 4.1 AIM
+
+To generate a ramp (sawtooth) voltage on the DACA output of the TMS320F280049C by incrementing the DAC code by 4 LSB every 10 µs and resetting it to zero when it reaches full scale. The exercise contrasts the slow, software-paced rising edge with the abrupt falling edge, whose speed is limited only by the settling time of the converter.
+
+## 4.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Board | LAUNCHXL-F280049C LaunchPad (TMS320F280049C, C28x 32-bit real-time MCU) |
+| IDE | Code Composer Studio with the integrated SysConfig tool (C2000Ware 26.01.00.00 Driverlib) |
+| Interfacing | Micro-USB cable (XDS110 on-board JTAG debug probe and power) |
+| Instrument | Rigol DHO802 digital storage oscilloscope (70 MHz, 12-bit) with a 10× passive probe |
+
+## 4.3 Configuration
+
+| SysConfig Item | Value |
+| :-: | :-: |
+| Module / instance | /driverlib/dac.js — instance name DAC0 |
+| DAC Instance | DACA |
+| Reference Voltage | VDAC reference voltage |
+| Load Mode | Load on next SYSCLK |
+| Shadow Value (initial) | 0 |
+| Enable Output | Enabled |
+| Lock DAC Registers | None |
+| DAC Device Pin Name | 23: A0/B15/C15/DACA\_OUT |
+
+The same SysConfig set-up is used for all four C2000 DAC experiments (1 to 4); only the waveform code changes. The DAC output voltage is V\_OUT = V\_REF × DACVAL / 4096. DAC\_setShadowValue() writes the shadow register DACVALS, and with the load mode set to "Load on next SYSCLK" the value moves to the active register DACVALA one system clock later, so every write appears at the pin almost immediately. SysConfig reports that the valid output range is 0.3 V to VDDA − 0.3 V; codes that map outside this window are compressed by the output buffer, which slightly rounds the corners of the waveform.
+
+Figure 4.1: SysConfig — DAC instance on DACA with VDAC reference, load on next SYSCLK and output enabled on pin 23 (A0/B15/C15/DACA\_OUT)
+
+Figure 4.1 shows the instance under its default name myDAC0. Rename it to DAC0 before saving, so that the generated board.h defines DAC0\_BASE, the symbol used by the source code.
+
+| Parameter | Value |
+| :-: | :-: |
+| Waveform selection | \#define WAVE WAVE\_RAMP |
+| Code increment | 4 LSB per update |
+| Update interval | 10 µs |
+| Wrap condition | dacValue ≥ 4095 → 0 |
+
+## 4.4 Execution Procedure
+
+1\. Project setup: Open the dac project in Code Composer Studio, targeting the TMS320F280049C with the C2000Ware Driverlib and SysConfig support packages enabled.
+
+2\. SysConfig check: Open lab\_f28004x\_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.
+
+3\. Waveform selection: In the application source (c2000/main.c in the course repository) set \#define WAVE WAVE\_RAMP. The file holds all four DAC programs; only the selected block is compiled.
+
+4\. Source implementation: In the endless loop write dacValue to the shadow register, add 4, reset it to 0 once it reaches 4095, and wait 10 µs.
+
+5\. Build: Build the project and confirm zero errors and zero warnings.
+
+6\. Probe the output: Connect the oscilloscope probe tip to the DACA\_OUT pin (shared with ADCINA0) and the ground clip to a LaunchPad GND pin. Set the channel attenuation to match the probe (10×).
+
+7\. Flash and verify: Launch the debug session, load the program, press Resume and record the shape, minimum and maximum voltage and frequency of the waveform.
+
+## 4.5 Source Code
+
+// AUTHOR: IMMANUEL DAVID
+
+// REF: GTE-FD-01
+
+// PROJECT: DAC RAMP WAVE — LAUNCHXL-F280049C (LAB 4)
+
+\#include "driverlib.h"
+
+\#include "device.h"
+
+\#include "board.h"
+
+uint16\_t dacValue = 0;
+
+void main(void)
+
+{
+
+Device\_init();
+
+Device\_initGPIO();
+
+Interrupt\_initModule();
+
+Interrupt\_initVectorTable();
+
+Board\_init();
+
+while(1)
+
+{
+
+DAC\_setShadowValue(DAC0\_BASE, dacValue);
+
+dacValue += 4;
+
+if(dacValue \>= 4095) dacValue = 0;
+
+DEVICE\_DELAY\_US(10);
+
+}
+
+}
+
+// End of File
+
+## 4.6 Expected Output
+
+Waveform shape: A sawtooth: a linear rise through 1024 codes (0, 4 … 4092) followed by an immediate return to 0.
+
+Amplitude: From 0 V to almost the full-scale reference. Each step is 4 LSB (about 3.2 mV at 3.3 V), so the rising edge looks continuous.
+
+Period: 1024 updates × 10 µs ≈ 10.24 ms, i.e. close to 97.7 Hz, slightly lower in practice because of the loop overhead.
+
+Falling edge: The reset happens in a single update, so the fall time is set by the settling time of the DAC buffer (about a microsecond), not by software.
+
+## 4.7 Observed Output
+
+The DACA output was probed on channel 1 of the Rigol DHO802 with automatic measurements enabled (Figure 4.2). The trace shows a linear rising edge followed by a near-vertical return to zero. The measured fall time of 1.2 µs confirms that the reset takes place in a single DAC update and is limited only by the settling of the output buffer. Vmax(C1) = 332.98 mV and Vmin(C1) = −11.89 mV; with the 10× probe and the channel left at 1× attenuation these readings correspond to about 3.3 V and 0 V at the pin.
+
+Figure 4.2: Oscilloscope capture — ramp (sawtooth) DAC output with automatic measurements of Vmax, Vmin, rise time, fall time and frequency
+
+## 4.8 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. A sawtooth waveform was generated on the DACA output of the TMS320F280049C, and the measured microsecond-scale fall time confirmed that the converter can follow an instantaneous code change. Taken together, Experiments 1 to 4 show that one DAC configuration can produce any periodic waveform; only the sequence of codes and the timing of the writes change.
+
+# Experiment 5: DAC\_TRIANGLE
+
+## 5.1 AIM
+
+To configure channel 1 of the 12-bit digital-to-analog converter of the STMicroelectronics STM32F767ZI using the STM32CubeIDE Device Configuration Tool, and to generate a triangular voltage on PA4 (DAC\_OUT1) by writing 12-bit right-aligned codes with HAL\_DAC\_SetValue() in 1-LSB steps and no software delay. The exercise introduces the STM32 DAC with its output buffer and software trigger, and shows that a delay-free loop gives the finest possible resolution but a frequency that depends entirely on the execution speed of the code.
+
+## 5.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Board | NUCLEO-F767ZI development board (STM32F767ZIT6, Arm Cortex-M7, LQFP144) |
+| IDE | STM32CubeIDE with the integrated Device Configuration Tool |
+| Interfacing | Micro-USB cable (ST-LINK/V2-1 on-board debug probe and power) |
+| Instrument | Rigol DHO802 digital storage oscilloscope (70 MHz, 12-bit) with a 10× passive probe |
+
+## 5.3 Configuration
+
+| Parameter | Value | Effect |
+| :-: | :-: | :-: |
+| Mode | OUT1 Configuration | DAC channel 1 output on PA4 (DAC\_OUT1) |
+| OUT2 / External Trigger | Disabled | Channel 2 and external trigger input unused |
+| Output Buffer | Enable | Low output impedance; usable swing about 0.2 V to VDDA − 0.2 V |
+| Trigger | None | Each value written to DHR12R1 moves to the output register one APB1 clock later |
+| Data alignment (code) | DAC\_ALIGN\_12B\_R | 12-bit right-aligned codes 0 to 4095 |
+| System clock | HSE bypass 8 MHz → PLL (M 4, N 216, P 2) | SYSCLK = 216 MHz, APB1 = 54 MHz, APB2 = 108 MHz |
+
+The same Device Configuration Tool set-up is used for all four STM32 DAC experiments (5 to 8); only the waveform code changes.
+
+Figure 5.1: Device Configuration Tool — DAC OUT1 enabled with the output buffer enabled and no trigger on the STM32F767ZITx
+
+## 5.4 Execution Procedure
+
+1\. Project setup: Create a new STM32CubeIDE project for the NUCLEO-F767ZI (or open the existing DAC project).
+
+2\. DAC mode: In the .ioc file open Analog → DAC and tick OUT1 Configuration. Leave OUT2 and External Trigger unticked.
+
+3\. DAC parameters: Under Parameter Settings → DAC Out1 Settings set Output Buffer to Enable and Trigger to None. Confirm that PA4 is assigned to DAC\_OUT1 in the pinout view.
+
+4\. Clock: In Clock Configuration select the 8 MHz HSE bypass input from the ST-LINK and set the PLL for SYSCLK = 216 MHz (APB1 ÷ 4, APB2 ÷ 2). Save to regenerate the code.
+
+5\. Waveform selection: In Core/Src/main.c (stm32/main.c in the course repository) set \#define WAVE WAVE\_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.
+
+6\. Application code: Start the converter with HAL\_DAC\_Start(\&hdac, DAC\_CHANNEL\_1) inside USER CODE BEGIN 2, then in the loop write dacValue, increment it to 4095 and decrement it back to 0.
+
+7\. Build, flash and probe: Build with zero errors, program the board, connect the oscilloscope probe to PA4 with the channel attenuation matched to the probe (10×), and record the waveform.
+
+## 5.5 Source Code
+
+/\* AUTHOR: IMMANUEL DAVID
+
+REF: GTE-FD-01
+
+PROJECT: DAC TRIANGLE WAVE — NUCLEO-F767ZI (LAB 5) \*/
+
+\#include "main.h"
+
+DAC\_HandleTypeDef hdac;
+
+void SystemClock\_Config(void);
+
+static void MX\_GPIO\_Init(void);
+
+static void MX\_DAC\_Init(void);
+
+int main(void)
+
+{
+
+HAL\_Init();
+
+SystemClock\_Config();
+
+/\* Initialize all configured peripherals \*/
+
+MX\_GPIO\_Init();
+
+MX\_DAC\_Init();
+
+/\* USER CODE BEGIN 2 \*/
+
+HAL\_DAC\_Start(\&hdac, DAC\_CHANNEL\_1);
+
+/\* USER CODE END 2 \*/
+
+/\* USER CODE BEGIN WHILE \*/
+
+uint32\_t dacValue = 0;
+
+int direction = 1;
+
+while (1)
+
+{
+
+HAL\_DAC\_SetValue(\&hdac,
+
+DAC\_CHANNEL\_1,
+
+DAC\_ALIGN\_12B\_R,
+
+dacValue);
+
+if (direction == 1)
+
+{
+
+dacValue++;
+
+if (dacValue \>= 4095)
+
+{
+
+dacValue = 4095;
+
+direction = -1;
+
+}
+
+}
+
+else
+
+{
+
+dacValue--;
+
+if (dacValue == 0)
+
+{
+
+direction = 1;
+
+}
+
+}
+
+}
+
+/\* USER CODE END WHILE \*/
+
+}
+
+void SystemClock\_Config(void)
+
+{
+
+RCC\_OscInitTypeDef RCC\_OscInitStruct = {0};
+
+RCC\_ClkInitTypeDef RCC\_ClkInitStruct = {0};
+
+\_\_HAL\_RCC\_PWR\_CLK\_ENABLE();
+
+\_\_HAL\_PWR\_VOLTAGESCALING\_CONFIG(PWR\_REGULATOR\_VOLTAGE\_SCALE1);
+
+RCC\_OscInitStruct.OscillatorType = RCC\_OSCILLATORTYPE\_HSE;
+
+RCC\_OscInitStruct.HSEState = RCC\_HSE\_BYPASS;
+
+RCC\_OscInitStruct.PLL.PLLState = RCC\_PLL\_ON;
+
+RCC\_OscInitStruct.PLL.PLLSource = RCC\_PLLSOURCE\_HSE;
+
+RCC\_OscInitStruct.PLL.PLLM = 4;
+
+RCC\_OscInitStruct.PLL.PLLN = 216;
+
+RCC\_OscInitStruct.PLL.PLLP = RCC\_PLLP\_DIV2;
+
+RCC\_OscInitStruct.PLL.PLLQ = 9;
+
+RCC\_OscInitStruct.PLL.PLLR = 2;
+
+if (HAL\_RCC\_OscConfig(\&RCC\_OscInitStruct) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+if (HAL\_PWREx\_EnableOverDrive() \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+RCC\_ClkInitStruct.ClockType = RCC\_CLOCKTYPE\_HCLK|RCC\_CLOCKTYPE\_SYSCLK
+
+|RCC\_CLOCKTYPE\_PCLK1|RCC\_CLOCKTYPE\_PCLK2;
+
+RCC\_ClkInitStruct.SYSCLKSource = RCC\_SYSCLKSOURCE\_PLLCLK;
+
+RCC\_ClkInitStruct.AHBCLKDivider = RCC\_SYSCLK\_DIV1;
+
+RCC\_ClkInitStruct.APB1CLKDivider = RCC\_HCLK\_DIV4;
+
+RCC\_ClkInitStruct.APB2CLKDivider = RCC\_HCLK\_DIV2;
+
+if (HAL\_RCC\_ClockConfig(\&RCC\_ClkInitStruct, FLASH\_LATENCY\_7) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+}
+
+static void MX\_DAC\_Init(void)
+
+{
+
+DAC\_ChannelConfTypeDef sConfig = {0};
+
+hdac.Instance = DAC;
+
+if (HAL\_DAC\_Init(\&hdac) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+sConfig.DAC\_Trigger = DAC\_TRIGGER\_NONE;
+
+sConfig.DAC\_OutputBuffer = DAC\_OUTPUTBUFFER\_ENABLE;
+
+if (HAL\_DAC\_ConfigChannel(\&hdac, \&sConfig, DAC\_CHANNEL\_1) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+}
+
+/\* MX\_GPIO\_Init() enables the GPIOA and GPIOH clocks only \*/
+
+/\* End of File \*/
+
+## 5.6 Expected Output
+
+Waveform shape: A symmetric triangle with 4095 rising and 4095 falling steps of 1 LSB — 8190 updates per cycle.
+
+Amplitude: Close to 0 V to 3.3 V, limited by the buffered output to about 0.2 V to 3.1 V, so the corners are slightly flattened. One step is about 0.8 mV, so the edges are perfectly smooth.
+
+Frequency: There is no delay, so the period is set only by the execution time of HAL\_DAC\_SetValue() and the loop, a fraction of a microsecond per update at 216 MHz. The frequency changes with the compiler optimisation level and the core clock.
+
+CPU behaviour: The CPU runs the loop continuously. A timer-triggered DAC with DMA would produce the same waveform at a fixed rate with no CPU load.
+
+## 5.7 Observed Output
+
+The PA4 output was probed with the Rigol DHO802 oscilloscope. The capture in Figure 5.2 shows a continuous, symmetric triangular waveform with straight rising and falling edges and sharp turning points at both extremes, matching the expected shape.
+
+The vertical readings in the capture are one-tenth of the true voltage, because the scope channel was left at 1× attenuation while a 10× probe was connected.
+
+Figure 5.2: Oscilloscope capture — triangular DAC waveform (20 ms/div)
+
+## 5.8 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. The DAC of the STM32F767ZI was configured through the Device Configuration Tool with the output buffer enabled and no trigger, and a 1-LSB triangle was generated on PA4 with HAL\_DAC\_SetValue(). Compared with Experiment 1, the delay-free loop gives the finest resolution but leaves the frequency dependent on the speed of the code, which motivates timer-paced updates.
+
+# Experiment 6: DAC\_SINE
+
+## 6.1 AIM
+
+To generate a sinusoidal voltage on PA4 (DAC\_OUT1) of the STM32F767ZI by computing 100 samples per cycle with sinf(), scaling them around the mid-scale code 2047.5, and pacing the samples with HAL\_Delay(1). The exercise shows how the SysTick-based HAL delay fixes the sample rate independently of the CPU speed, and how its one-tick guard time affects the resulting frequency.
+
+## 6.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Board | NUCLEO-F767ZI development board (STM32F767ZIT6, Arm Cortex-M7, LQFP144) |
+| IDE | STM32CubeIDE with the integrated Device Configuration Tool |
+| Interfacing | Micro-USB cable (ST-LINK/V2-1 on-board debug probe and power) |
+| Instrument | Rigol DHO802 digital storage oscilloscope (70 MHz, 12-bit) with a 10× passive probe |
+
+## 6.3 Configuration
+
+| Parameter | Value | Effect |
+| :-: | :-: | :-: |
+| Mode | OUT1 Configuration | DAC channel 1 output on PA4 (DAC\_OUT1) |
+| OUT2 / External Trigger | Disabled | Channel 2 and external trigger input unused |
+| Output Buffer | Enable | Low output impedance; usable swing about 0.2 V to VDDA − 0.2 V |
+| Trigger | None | Each value written to DHR12R1 moves to the output register one APB1 clock later |
+| Data alignment (code) | DAC\_ALIGN\_12B\_R | 12-bit right-aligned codes 0 to 4095 |
+| System clock | HSE bypass 8 MHz → PLL (M 4, N 216, P 2) | SYSCLK = 216 MHz, APB1 = 54 MHz, APB2 = 108 MHz |
+
+The same Device Configuration Tool set-up is used for all four STM32 DAC experiments (5 to 8); only the waveform code changes.
+
+Figure 6.1: Device Configuration Tool — DAC OUT1 enabled with the output buffer enabled and no trigger on the STM32F767ZITx
+
+| Parameter | Value |
+| :-: | :-: |
+| Waveform selection | \#define WAVE WAVE\_SINE |
+| Samples per cycle | SAMPLES = 100 |
+| Sample equation | DACVAL = 2047.5 + 2047.5 × sin(2π·i / 100), giving codes 0 to 4095 |
+| Sample pacing | HAL\_Delay(1) — SysTick at 1 kHz |
+| Library | math.h — sinf() on the Cortex-M7 single-precision FPU |
+
+## 6.4 Execution Procedure
+
+1\. Project setup: Open the DAC project in STM32CubeIDE, targeting the NUCLEO-F767ZI.
+
+2\. Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).
+
+3\. Waveform selection: In Core/Src/main.c (stm32/main.c in the course repository) set \#define WAVE WAVE\_SINE. Only the selected block is compiled.
+
+4\. Source implementation: Include math.h and define SAMPLES = 100 and PI. For i = 0 … 99 compute angle = 2π·i/100 and 2047.5 + 2047.5 × sinf(angle), write the code with HAL\_DAC\_SetValue() and call HAL\_Delay(1); repeat forever.
+
+5\. Build: Build the project and confirm zero errors.
+
+6\. Probe the output: Connect the oscilloscope probe to PA4 (DAC\_OUT1) on the board header and the ground clip to GND. Set the channel attenuation to match the probe (10×).
+
+7\. Flash and verify: Program the board, run it and record the shape, minimum and maximum voltage and period of the waveform.
+
+## 6.5 Source Code
+
+/\* AUTHOR: IMMANUEL DAVID
+
+REF: GTE-FD-01
+
+PROJECT: DAC SINE WAVE — NUCLEO-F767ZI (LAB 6) \*/
+
+\#include "main.h"
+
+\#include \<math.h\>
+
+\#include \<stdint.h\>
+
+\#define SAMPLES 100
+
+\#define PI 3.14159265f
+
+DAC\_HandleTypeDef hdac;
+
+void SystemClock\_Config(void);
+
+static void MX\_GPIO\_Init(void);
+
+static void MX\_DAC\_Init(void);
+
+int main(void)
+
+{
+
+HAL\_Init();
+
+SystemClock\_Config();
+
+/\* Initialize all configured peripherals \*/
+
+MX\_GPIO\_Init();
+
+MX\_DAC\_Init();
+
+/\* USER CODE BEGIN 2 \*/
+
+HAL\_DAC\_Start(\&hdac, DAC\_CHANNEL\_1);
+
+/\* USER CODE END 2 \*/
+
+/\* USER CODE BEGIN WHILE \*/
+
+while (1)
+
+{
+
+for (uint32\_t i = 0; i \< SAMPLES; i++)
+
+{
+
+float angle = (2.0f \* PI \* i) / SAMPLES;
+
+uint32\_t dacValue =
+
+(uint32\_t)(2047.5f + 2047.5f \* sinf(angle));
+
+HAL\_DAC\_SetValue(\&hdac,
+
+DAC\_CHANNEL\_1,
+
+DAC\_ALIGN\_12B\_R,
+
+dacValue);
+
+HAL\_Delay(1);
+
+}
+
+}
+
+/\* USER CODE END WHILE \*/
+
+}
+
+/\* SystemClock\_Config(), MX\_DAC\_Init() and MX\_GPIO\_Init() are identical to Experiment 5 \*/
+
+/\* End of File \*/
+
+## 6.6 Expected Output
+
+Waveform shape: A sinusoid of 100 discrete levels per cycle, centred on about 1.65 V. At a short time base each sample is seen as a flat step.
+
+Amplitude: Codes 0 to 4095, limited at both peaks to about 0.2 V and 3.1 V by the buffered output.
+
+Frequency: HAL\_Delay(1) adds one tick of guard time, so each sample is held for close to 2 ms. The period is therefore about 200 ms (about 5 Hz).
+
+Stability: The sample rate comes from SysTick, so — unlike Experiment 5 — the frequency does not change with the optimisation level or the time taken by sinf().
+
+## 6.7 Observed Output
+
+The PA4 output was probed with the Rigol DHO802 oscilloscope. The capture in Figure 6.2 shows a continuous sinusoid with smooth zero crossings and rounded peaks; the individual samples are visible as dots along the trace, showing that the DAC output is a sampled signal.
+
+The vertical readings in the capture are one-tenth of the true voltage, because the scope channel was left at 1× attenuation while a 10× probe was connected.
+
+Figure 6.2: Oscilloscope capture — sinusoidal DAC waveform; the discrete samples are visible as dots along the trace
+
+## 6.8 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. A sinusoid was generated on the STM32F767ZI DAC by scaling sinf() samples to the 12-bit range and pacing them with the SysTick-based HAL delay. The experiment shows how the time base of the delay, including its one-tick guard, sets the output frequency.
+
+# Experiment 7: DAC\_STAIRCASE
+
+## 7.1 AIM
+
+To generate a staircase voltage on PA4 (DAC\_OUT1) of the STM32F767ZI by stepping the DAC code in increments of 512 LSB, holding each level for 100 ms, and descending again from full scale. The slow step rate makes every level visible and lets the exact sequence of codes produced by the program be compared directly with the waveform on the oscilloscope.
+
+## 7.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Board | NUCLEO-F767ZI development board (STM32F767ZIT6, Arm Cortex-M7, LQFP144) |
+| IDE | STM32CubeIDE with the integrated Device Configuration Tool |
+| Interfacing | Micro-USB cable (ST-LINK/V2-1 on-board debug probe and power) |
+| Instrument | Rigol DHO802 digital storage oscilloscope (70 MHz, 12-bit) with a 10× passive probe |
+
+## 7.3 Configuration
+
+| Parameter | Value | Effect |
+| :-: | :-: | :-: |
+| Mode | OUT1 Configuration | DAC channel 1 output on PA4 (DAC\_OUT1) |
+| OUT2 / External Trigger | Disabled | Channel 2 and external trigger input unused |
+| Output Buffer | Enable | Low output impedance; usable swing about 0.2 V to VDDA − 0.2 V |
+| Trigger | None | Each value written to DHR12R1 moves to the output register one APB1 clock later |
+| Data alignment (code) | DAC\_ALIGN\_12B\_R | 12-bit right-aligned codes 0 to 4095 |
+| System clock | HSE bypass 8 MHz → PLL (M 4, N 216, P 2) | SYSCLK = 216 MHz, APB1 = 54 MHz, APB2 = 108 MHz |
+
+The same Device Configuration Tool set-up is used for all four STM32 DAC experiments (5 to 8); only the waveform code changes.
+
+Figure 7.1: Device Configuration Tool — DAC OUT1 enabled with the output buffer enabled and no trigger on the STM32F767ZITx
+
+| Parameter | Value |
+| :-: | :-: |
+| Waveform selection | \#define WAVE WAVE\_STAIR |
+| Code increment | 512 LSB (V\_REF / 8 per step, about 412 mV at 3.3 V) |
+| Hold time per level | HAL\_Delay(100) — about 101 ms |
+| Top level | Clamped to 4095 |
+
+## 7.4 Execution Procedure
+
+1\. Project setup: Open the DAC project in STM32CubeIDE, targeting the NUCLEO-F767ZI.
+
+2\. Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).
+
+3\. Waveform selection: In Core/Src/main.c (stm32/main.c in the course repository) set \#define WAVE WAVE\_STAIR. Only the selected block is compiled.
+
+4\. Source implementation: In the outer loop write dacValue, add 512 and wait 100 ms. When the value reaches 4095, clamp it and enter the inner loop, which writes the value, waits 100 ms and subtracts 512 until it reaches 0.
+
+5\. Build: Build the project and confirm zero errors.
+
+6\. Probe the output: Connect the oscilloscope probe to PA4 (DAC\_OUT1) on the board header and the ground clip to GND. Set the channel attenuation to match the probe (10×).
+
+7\. Flash and verify: Program the board, run it and record the shape, minimum and maximum voltage and period of the waveform.
+
+## 7.5 Source Code
+
+/\* AUTHOR: IMMANUEL DAVID
+
+REF: GTE-FD-01
+
+PROJECT: DAC STAIRCASE WAVE — NUCLEO-F767ZI (LAB 7) \*/
+
+\#include "main.h"
+
+DAC\_HandleTypeDef hdac;
+
+void SystemClock\_Config(void);
+
+static void MX\_GPIO\_Init(void);
+
+static void MX\_DAC\_Init(void);
+
+int main(void)
+
+{
+
+HAL\_Init();
+
+SystemClock\_Config();
+
+/\* Initialize all configured peripherals \*/
+
+MX\_GPIO\_Init();
+
+MX\_DAC\_Init();
+
+/\* USER CODE BEGIN 2 \*/
+
+HAL\_DAC\_Start(\&hdac, DAC\_CHANNEL\_1);
+
+/\* USER CODE END 2 \*/
+
+/\* USER CODE BEGIN WHILE \*/
+
+uint32\_t dacValue = 0;
+
+while (1)
+
+{
+
+// Set current DAC output
+
+HAL\_DAC\_SetValue(\&hdac, DAC\_CHANNEL\_1,
+
+DAC\_ALIGN\_12B\_R, dacValue);
+
+// Increase staircase
+
+dacValue = dacValue + 512;
+
+// If maximum is reached, start decreasing
+
+if (dacValue \>= 4095)
+
+{
+
+dacValue = 4095;
+
+while (dacValue \> 0)
+
+{
+
+HAL\_DAC\_SetValue(\&hdac, DAC\_CHANNEL\_1,
+
+DAC\_ALIGN\_12B\_R, dacValue);
+
+HAL\_Delay(100);
+
+if (dacValue \>= 512)
+
+dacValue -= 512;
+
+else
+
+dacValue = 0;
+
+}
+
+dacValue = 0;
+
+}
+
+HAL\_Delay(100);
+
+}
+
+/\* USER CODE END WHILE \*/
+
+}
+
+/\* SystemClock\_Config(), MX\_DAC\_Init() and MX\_GPIO\_Init() are identical to Experiment 5 \*/
+
+/\* End of File \*/
+
+## 7.6 Expected Output
+
+Rising part: Seven levels — codes 0, 512, 1024, 1536, 2048, 2560 and 3072 — each held for about 100 ms.
+
+Top step: Code 3584 is written but replaced by 4095 within microseconds, because the outer loop clamps and enters the inner loop before any delay. The last rising step is therefore twice as tall (3072 → 4095).
+
+Falling part: Eight levels — 4095, 3583, 3071, 2559, 2047, 1535, 1023 and 511 — each held for about 100 ms. Level 511 is held for about 200 ms because the outer loop waits once more before writing 0.
+
+Period: 16 delays of about 101 ms, i.e. about 1.6 s (about 0.62 Hz). The rising and falling levels are offset by one code (for example 3072 against 3071), so the staircase is not exactly symmetric.
+
+## 7.7 Observed Output
+
+The PA4 output was probed with the Rigol DHO802 oscilloscope. The capture in Figure 7.2 shows a staircase that rises and falls in discrete, flat-topped levels with sharp transitions between them, matching the expected shape.
+
+The vertical readings in the capture are one-tenth of the true voltage, because the scope channel was left at 1× attenuation while a 10× probe was connected.
+
+Figure 7.2: Oscilloscope capture — staircase DAC waveform with discrete flat-topped levels
+
+## 7.8 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. A slow staircase was generated on the STM32F767ZI DAC, and the sequence of levels seen on the oscilloscope could be traced line by line to the program, including the double-height top step and the longer final level that come from the loop structure. The experiment shows how small details of the control flow appear directly in an analog output.
+
+# Experiment 8: DAC\_RAMP
+
+## 8.1 AIM
+
+To generate a ramp (sawtooth) voltage on PA4 (DAC\_OUT1) of the STM32F767ZI by writing every code from 0 to 4095 in turn with no delay and then resetting the output to zero. The exercise measures how long the HAL write loop takes per update, and compares the result with the delay-paced ramp of Experiment 4.
+
+## 8.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Board | NUCLEO-F767ZI development board (STM32F767ZIT6, Arm Cortex-M7, LQFP144) |
+| IDE | STM32CubeIDE with the integrated Device Configuration Tool |
+| Interfacing | Micro-USB cable (ST-LINK/V2-1 on-board debug probe and power) |
+| Instrument | Rigol DHO802 digital storage oscilloscope (70 MHz, 12-bit) with a 10× passive probe |
+
+## 8.3 Configuration
+
+| Parameter | Value | Effect |
+| :-: | :-: | :-: |
+| Mode | OUT1 Configuration | DAC channel 1 output on PA4 (DAC\_OUT1) |
+| OUT2 / External Trigger | Disabled | Channel 2 and external trigger input unused |
+| Output Buffer | Enable | Low output impedance; usable swing about 0.2 V to VDDA − 0.2 V |
+| Trigger | None | Each value written to DHR12R1 moves to the output register one APB1 clock later |
+| Data alignment (code) | DAC\_ALIGN\_12B\_R | 12-bit right-aligned codes 0 to 4095 |
+| System clock | HSE bypass 8 MHz → PLL (M 4, N 216, P 2) | SYSCLK = 216 MHz, APB1 = 54 MHz, APB2 = 108 MHz |
+
+The same Device Configuration Tool set-up is used for all four STM32 DAC experiments (5 to 8); only the waveform code changes.
+
+Figure 8.1: Device Configuration Tool — DAC OUT1 enabled with the output buffer enabled and no trigger on the STM32F767ZITx
+
+| Parameter | Value |
+| :-: | :-: |
+| Waveform selection | \#define WAVE WAVE\_RAMP |
+| Code sequence | 0, 1, 2 … 4095, then 0 |
+| Update pacing | None — limited by the execution time of the loop |
+
+## 8.4 Execution Procedure
+
+1\. Project setup: Open the DAC project in STM32CubeIDE, targeting the NUCLEO-F767ZI.
+
+2\. Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).
+
+3\. Waveform selection: In Core/Src/main.c (stm32/main.c in the course repository) set \#define WAVE WAVE\_RAMP. Only the selected block is compiled.
+
+4\. Source implementation: In the endless loop write every code from 0 to 4095 with HAL\_DAC\_SetValue(), then write 0 to reset the output.
+
+5\. Build: Build the project and confirm zero errors.
+
+6\. Probe the output: Connect the oscilloscope probe to PA4 (DAC\_OUT1) on the board header and the ground clip to GND. Set the channel attenuation to match the probe (10×).
+
+7\. Flash and verify: Program the board, run it and record the shape, minimum and maximum voltage and period of the waveform.
+
+## 8.5 Source Code
+
+/\* AUTHOR: IMMANUEL DAVID
+
+REF: GTE-FD-01
+
+PROJECT: DAC RAMP WAVE — NUCLEO-F767ZI (LAB 8) \*/
+
+\#include "main.h"
+
+DAC\_HandleTypeDef hdac;
+
+void SystemClock\_Config(void);
+
+static void MX\_GPIO\_Init(void);
+
+static void MX\_DAC\_Init(void);
+
+int main(void)
+
+{
+
+HAL\_Init();
+
+SystemClock\_Config();
+
+/\* Initialize all configured peripherals \*/
+
+MX\_GPIO\_Init();
+
+MX\_DAC\_Init();
+
+/\* USER CODE BEGIN 2 \*/
+
+HAL\_DAC\_Start(\&hdac, DAC\_CHANNEL\_1);
+
+/\* USER CODE END 2 \*/
+
+/\* USER CODE BEGIN WHILE \*/
+
+uint32\_t dacValue = 0;
+
+while (1)
+
+{
+
+uint32\_t i;
+
+/\* RISING RAMP: 0 TO 4095 \*/
+
+for (i = 0; i \<= 4095; i++)
+
+{
+
+dacValue = i;
+
+HAL\_DAC\_SetValue(\&hdac,
+
+DAC\_CHANNEL\_1,
+
+DAC\_ALIGN\_12B\_R,
+
+dacValue);
+
+}
+
+/\* SUDDENLY RESET TO ZERO \*/
+
+dacValue = 0;
+
+HAL\_DAC\_SetValue(\&hdac,
+
+DAC\_CHANNEL\_1,
+
+DAC\_ALIGN\_12B\_R,
+
+dacValue);
+
+}
+
+/\* USER CODE END WHILE \*/
+
+}
+
+/\* SystemClock\_Config(), MX\_DAC\_Init() and MX\_GPIO\_Init() are identical to Experiment 5 \*/
+
+/\* End of File \*/
+
+## 8.6 Expected Output
+
+Waveform shape: A sawtooth: a linear rise through all 4096 codes followed by an immediate return to zero.
+
+Amplitude: Close to 0 V to 3.3 V, limited by the buffered output to about 0.2 V to 3.1 V.
+
+Period: Set only by 4096 executions of the loop body, so it depends on the core clock and the compiler optimisation level. Dividing the measured period by 4096 gives the time per HAL\_DAC\_SetValue() call.
+
+Falling edge: The reset is a single write, so the fall is limited only by the settling time of the DAC buffer.
+
+## 8.7 Observed Output
+
+The PA4 output was probed on channel 2 of the Rigol DHO802 at 5 ms/div (Figure 8.2). The trace shows a straight rising edge and a sharp reset, repeating at intervals of roughly 14 to 15 ms, which corresponds to about 3.5 µs per loop iteration. The on-screen swing of about 20 mV to 320 mV corresponds, with the 10× probe and the channel left at 1× attenuation, to about 0.2 V to 3.2 V at the pin — the range expected from the buffered DAC output.
+
+Figure 8.2: Oscilloscope capture — ramp (sawtooth) output on PA4 of the NUCLEO-F767ZI (5 ms/div)
+
+## 8.8 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. A ramp was generated on the STM32F767ZI DAC by writing every code in sequence, and the period measured on the oscilloscope gave the time taken by each HAL write. Together with Experiments 5 to 7 this shows the trade-off between delay-free loops, which are as fine as possible but run at an uncontrolled rate, and delay-paced loops, which run at a known rate.
+
+# Experiment 9: CAN\_FRONT\_LIGHT
+
+## 9.1 AIM
+
+To implement the front-light node of the CAN Communication Training Kit on an STM32F103C8T6: a receive-only bxCAN node at 500 kbit/s that accepts the front-light command (standard identifier 0x106, one data byte) from the kit's master node and drives the active-low front light on PB4 from the FIFO 1 receive interrupt. The exercise covers bit-timing calculation, acceptance-filter set-up, interrupt-driven reception and verification of the frame on the bus with a logic analyser.
+
+## 9.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Node board | STM32F103C8T6 (Arm Cortex-M3, 72 MHz) connected to the kit's CAN bus through a CAN transceiver |
+| Master node | STM32F446RE master of the CAN Communication Training Kit, transmitting the switch-panel commands |
+| IDE | STM32CubeIDE with the integrated Device Configuration Tool |
+| Interfacing | ST-LINK/V2 debug probe over Serial Wire Debug (SWDIO, SWCLK) |
+| Instrument | Logic analyser with a CAN protocol decoder |
+
+## 9.3 Message Definition
+
+| Field | Value | Meaning |
+| :-: | :-: | :-: |
+| Identifier | 0x106 (standard, 11-bit) | Front-light command |
+| DLC | 1 | One data byte |
+| Data\[0\] = 0x01 | Light ON | PB4 driven low |
+| Data\[0\] = any other value | Light OFF | PB4 driven high |
+| Other identifiers | Ignored | Accepted by the filter but discarded in software |
+
+## 9.4 Configuration
+
+| Parameter | Value | Effect |
+| :-: | :-: | :-: |
+| SYS → Debug | Serial Wire | Releases PB4 (JTAG NJTRST) for use as a GPIO |
+| RCC / clock | HSE 8 MHz crystal → PLL × 9 | SYSCLK = 72 MHz, APB1 = 36 MHz (CAN kernel clock) |
+| CAN pins | PA11 = CAN\_RX, PA12 = CAN\_TX | Connected to the transceiver |
+| Prescaler | 4 | Time quantum = 4 / 36 MHz = 111.1 ns |
+| Time Quanta in Bit Segment 1 | 15 tq | Sample point = (1 + 15) / 18 = 88.9 % |
+| Time Quanta in Bit Segment 2 | 2 tq | Bit time = 1 + 15 + 2 = 18 tq = 2 µs → 500 kbit/s |
+| ReSynchronization Jump Width | 1 tq | Resynchronisation step |
+| Operating Mode | Normal | Node takes part in arbitration and acknowledgement |
+| Automatic Bus-Off Management | Enable | Node recovers from bus-off without software |
+| Automatic Retransmission | Enable | Default bxCAN behaviour |
+| NVIC | CAN RX1 interrupt enabled | FIFO 1 message pending → HAL\_CAN\_RxFifo1MsgPendingCallback() |
+| Filter bank 0 (in code) | 32-bit ID/mask, ID = 0, mask = 0, FIFO 1 | Accepts every frame into FIFO 1 |
+| PB4 | GPIO\_Output, push-pull, initial level High | Front light OFF at reset (active low) |
+
+The bxCAN peripheral of the STM32F103 receives nothing until at least one acceptance filter is active, so the code sets up filter bank 0 in ID/mask mode with an all-zero mask. Every identifier is accepted into FIFO 1 and the callback checks the identifier and length in software.
+
+Figure 9.1: Device Configuration Tool — CAN activated on PA11/PA12 of the STM32F103C8T6 with prescaler 4, 15 + 2 time quanta, 500 000 bit/s
+
+The screenshot is taken from the front-door node project of the same training kit (CAN\_frontdoor.ioc). Its CAN settings are identical to the front-light node; only the GPIO assignment differs (the front light uses PB4).
+
+## 9.5 Execution Procedure
+
+1\. Project setup: Create an STM32CubeIDE project for the STM32F103C8T6.
+
+2\. System core: Under SYS set Debug to Serial Wire. Under RCC set the High Speed Clock to Crystal/Ceramic Resonator, and in Clock Configuration select HSE → PLL × 9 for SYSCLK = 72 MHz with APB1 ÷ 2 (36 MHz).
+
+3\. CAN: Enable CAN (PA11/PA12). Set Prescaler 4, Bit Segment 1 = 15 tq, Bit Segment 2 = 2 tq, SJW = 1 tq, Operating Mode Normal, and enable Automatic Bus-Off Management and Automatic Retransmission. Confirm that the tool reports a baud rate of 500 000 bit/s. Under NVIC Settings tick CAN RX1 interrupt.
+
+4\. GPIO: Set PB4 to GPIO\_Output with an initial output level of High. Save to regenerate the code.
+
+5\. Filter: In USER CODE BEGIN CAN\_Init 2 configure filter bank 0 in 32-bit ID/mask mode with ID and mask 0, assigned to FIFO 1, and call HAL\_CAN\_ConfigFilter().
+
+6\. Start and receive: In USER CODE BEGIN 2 call HAL\_CAN\_Start() and HAL\_CAN\_ActivateNotification(\&hcan, CAN\_IT\_RX\_FIFO1\_MSG\_PENDING). Implement HAL\_CAN\_RxFifo1MsgPendingCallback() to read the frame and set PB4 low for data 0x01 or high otherwise when the identifier is 0x106 and the DLC is 1.
+
+7\. Build and flash: Build with zero errors and program the node through the ST-LINK.
+
+8\. Connect and test: Connect the node to the kit's CAN bus (CANH, CANL, GND), operate the front-light switch on the master panel, and capture the bus traffic with the logic analyser.
+
+## 9.6 Source Code
+
+/\* AUTHOR: IMMANUEL DAVID
+
+REF: GTE-FD-01
+
+PROJECT: CAN FRONT LIGHT NODE — STM32F103C8T6 (LAB 9)
+
+CAN 500 kbit/s on PA11/PA12, ID 0x106, data 1 = light ON; light on PB4, active low \*/
+
+\#include "main.h"
+
+CAN\_HandleTypeDef hcan;
+
+void SystemClock\_Config(void);
+
+static void MX\_GPIO\_Init(void);
+
+static void MX\_CAN\_Init(void);
+
+/\* USER CODE BEGIN 0 \*/
+
+CAN\_RxHeaderTypeDef RxHeader;
+
+uint8\_t RxData\[8\];
+
+uint8\_t frontlight = 0;
+
+void HAL\_CAN\_RxFifo1MsgPendingCallback(CAN\_HandleTypeDef \*hcan)
+
+{
+
+if(HAL\_CAN\_GetRxMessage(hcan, CAN\_RX\_FIFO1, \&RxHeader, RxData) == HAL\_OK)
+
+{
+
+if(RxHeader.StdId == 0x106 && RxHeader.DLC == 1){
+
+frontlight = RxData\[0\];
+
+if(frontlight == 1)
+
+{
+
+HAL\_GPIO\_WritePin(GPIOB, GPIO\_PIN\_4, GPIO\_PIN\_RESET);
+
+}
+
+else { HAL\_GPIO\_WritePin(GPIOB, GPIO\_PIN\_4, GPIO\_PIN\_SET);}
+
+}
+
+}
+
+}
+
+/\* USER CODE END 0 \*/
+
+int main(void)
+
+{
+
+HAL\_Init();
+
+/\* Configure the system clock \*/
+
+SystemClock\_Config();
+
+/\* Initialize all configured peripherals \*/
+
+MX\_GPIO\_Init();
+
+MX\_CAN\_Init();
+
+/\* USER CODE BEGIN 2 \*/
+
+HAL\_CAN\_Start(\&hcan);
+
+HAL\_CAN\_ActivateNotification(\&hcan, CAN\_IT\_RX\_FIFO1\_MSG\_PENDING);
+
+/\* USER CODE END 2 \*/
+
+/\* Infinite loop \*/
+
+/\* USER CODE BEGIN WHILE \*/
+
+while (1)
+
+{
+
+/\* USER CODE END WHILE \*/
+
+/\* USER CODE BEGIN 3 \*/
+
+}
+
+/\* USER CODE END 3 \*/
+
+}
+
+void SystemClock\_Config(void)
+
+{
+
+RCC\_OscInitTypeDef RCC\_OscInitStruct = {0};
+
+RCC\_ClkInitTypeDef RCC\_ClkInitStruct = {0};
+
+RCC\_OscInitStruct.OscillatorType = RCC\_OSCILLATORTYPE\_HSE;
+
+RCC\_OscInitStruct.HSEState = RCC\_HSE\_ON;
+
+RCC\_OscInitStruct.HSEPredivValue = RCC\_HSE\_PREDIV\_DIV1;
+
+RCC\_OscInitStruct.HSIState = RCC\_HSI\_ON;
+
+RCC\_OscInitStruct.PLL.PLLState = RCC\_PLL\_ON;
+
+RCC\_OscInitStruct.PLL.PLLSource = RCC\_PLLSOURCE\_HSE;
+
+RCC\_OscInitStruct.PLL.PLLMUL = RCC\_PLL\_MUL9;
+
+if (HAL\_RCC\_OscConfig(\&RCC\_OscInitStruct) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+RCC\_ClkInitStruct.ClockType = RCC\_CLOCKTYPE\_HCLK|RCC\_CLOCKTYPE\_SYSCLK
+
+|RCC\_CLOCKTYPE\_PCLK1|RCC\_CLOCKTYPE\_PCLK2;
+
+RCC\_ClkInitStruct.SYSCLKSource = RCC\_SYSCLKSOURCE\_PLLCLK;
+
+RCC\_ClkInitStruct.AHBCLKDivider = RCC\_SYSCLK\_DIV1;
+
+RCC\_ClkInitStruct.APB1CLKDivider = RCC\_HCLK\_DIV2;
+
+RCC\_ClkInitStruct.APB2CLKDivider = RCC\_HCLK\_DIV1;
+
+if (HAL\_RCC\_ClockConfig(\&RCC\_ClkInitStruct, FLASH\_LATENCY\_2) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+}
+
+static void MX\_CAN\_Init(void)
+
+{
+
+hcan.Instance = CAN1;
+
+hcan.Init.Prescaler = 4;
+
+hcan.Init.Mode = CAN\_MODE\_NORMAL;
+
+hcan.Init.SyncJumpWidth = CAN\_SJW\_1TQ;
+
+hcan.Init.TimeSeg1 = CAN\_BS1\_15TQ;
+
+hcan.Init.TimeSeg2 = CAN\_BS2\_2TQ;
+
+hcan.Init.TimeTriggeredMode = DISABLE;
+
+hcan.Init.AutoBusOff = ENABLE;
+
+hcan.Init.AutoWakeUp = DISABLE;
+
+hcan.Init.AutoRetransmission = ENABLE;
+
+hcan.Init.ReceiveFifoLocked = DISABLE;
+
+hcan.Init.TransmitFifoPriority = DISABLE;
+
+if (HAL\_CAN\_Init(\&hcan) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+/\* USER CODE BEGIN CAN\_Init 2 \*/
+
+/\* Accept every ID into FIFO1 (without an active filter the F103 receives nothing) \*/
+
+CAN\_FilterTypeDef canfilterconfig;
+
+canfilterconfig.FilterActivation = CAN\_FILTER\_ENABLE;
+
+canfilterconfig.FilterBank = 0;
+
+canfilterconfig.FilterFIFOAssignment = CAN\_FILTER\_FIFO1;
+
+canfilterconfig.FilterIdHigh = 0x0000;
+
+canfilterconfig.FilterIdLow = 0x0000;
+
+canfilterconfig.FilterMaskIdHigh = 0x0000;
+
+canfilterconfig.FilterMaskIdLow = 0x0000;
+
+canfilterconfig.FilterMode = CAN\_FILTERMODE\_IDMASK;
+
+canfilterconfig.FilterScale = CAN\_FILTERSCALE\_32BIT;
+
+canfilterconfig.SlaveStartFilterBank = 14;
+
+HAL\_CAN\_ConfigFilter(\&hcan, \&canfilterconfig);
+
+/\* USER CODE END CAN\_Init 2 \*/
+
+}
+
+static void MX\_GPIO\_Init(void)
+
+{
+
+GPIO\_InitTypeDef GPIO\_InitStruct = {0};
+
+/\* GPIO Ports Clock Enable \*/
+
+\_\_HAL\_RCC\_GPIOD\_CLK\_ENABLE();
+
+\_\_HAL\_RCC\_GPIOA\_CLK\_ENABLE();
+
+\_\_HAL\_RCC\_GPIOB\_CLK\_ENABLE();
+
+/\*Configure GPIO pin Output Level: light OFF at start (active low) \*/
+
+HAL\_GPIO\_WritePin(GPIOB, GPIO\_PIN\_4, GPIO\_PIN\_SET);
+
+/\*Configure GPIO pin : PB4 \*/
+
+GPIO\_InitStruct.Pin = GPIO\_PIN\_4;
+
+GPIO\_InitStruct.Mode = GPIO\_MODE\_OUTPUT\_PP;
+
+GPIO\_InitStruct.Pull = GPIO\_NOPULL;
+
+GPIO\_InitStruct.Speed = GPIO\_SPEED\_FREQ\_LOW;
+
+HAL\_GPIO\_Init(GPIOB, \&GPIO\_InitStruct);
+
+}
+
+/\* End of File \*/
+
+## 9.7 Expected Output
+
+Frame on the bus: Standard data frames with identifier 0x106, DLC 1 and a single data byte, sent by the master whenever the front-light switch changes.
+
+Bit timing: A bit time of 2 µs (500 kbit/s), identical on the master and the node.
+
+Light ON: Data 0x01 drives PB4 low and the front light turns on.
+
+Light OFF: Data 0x00 (or any value other than 0x01) drives PB4 high and the light turns off.
+
+Other traffic: Frames with other identifiers or lengths reach FIFO 1 but are ignored, so the light does not change.
+
+## 9.8 Observed Output
+
+The bus was captured with the logic analyser and decoded with its CAN protocol decoder (Figure 9.2):
+
+Identifier: Standard CAN Identifier: 0x106 — the front-light command.
+
+Control field: Ctrl: 0x1 — DLC = 1, one data byte.
+
+Data: Data Field Byte: 0x00 — the OFF command.
+
+CRC: CRC value: 0x1EFF, decoded without a CRC error.
+
+Bit rate: The cursor measurements of 10 µs and 12 µs span exactly 5 and 6 bit times of 2 µs, confirming 500 kbit/s.
+
+Acknowledgement: The analyser decodes the ACK slot of this frame as NAK, meaning that the ACK slot was recessive on the probed line. This is normal when the probe is on the transmitting controller's CAN\_TX pin, because the acknowledgement from other nodes appears only on the bus (CANH/CANL) or on CAN\_RX. To see the ACK, probe CAN\_RX or the bus itself.
+
+The front light on PB4 followed the commands from the master, turning on for data 0x01 and off for data 0x00.
+
+Figure 9.2: Logic analyser decode — standard frame with identifier 0x106, DLC 1, data byte 0x00 and CRC 0x1EFF
+
+## 9.9 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. A receive-only CAN node was implemented on the STM32F103C8T6 at 500 kbit/s with an accept-all filter on FIFO 1 and interrupt-driven reception, and the front light was switched by identifier 0x106 from the training kit's master. The decoded frame confirmed the identifier, length, data, CRC and bit timing. The experiment shows the three things every CAN node needs — matching bit timing, an active acceptance filter and an enabled receive notification — and how to check each one on the bus.
+
+# Experiment 10: BLDC\_MOTOR\_SPEED
+
+## 10.1 AIM
+
+To drive the brushless DC motor of the JAN-KAI Motor Training Kit with six-step (trapezoidal) commutation from its three Hall sensors, using the advanced-control timer TIM1 of the STM32F405RGT6 to produce three complementary, centre-aligned 20 kHz PWM pairs with 500 ns dead time. The speed is set in open loop by mapping a commanded speed (target\_rpm) to a PWM duty cycle, the actual speed (current\_rpm) is measured by counting Hall transitions, and an automatic speed profile from 500 rpm to 2000 rpm and back is run with stall protection, all observed live from the STM32CubeIDE debugger.
+
+## 10.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Kit | JAN-KAI Motor Training Kit |
+| Controller | STM32F405RGT6 (Arm Cortex-M4F, LQFP64), run at 80 MHz |
+| Power stage | Three-phase inverter with gate driver, enabled by EN\_GATE (PB12) |
+| Motor | Three-phase BLDC motor, 4 pole pairs (8 magnets), Hall sensors H1, H2, H3 on PB4, PB5 and PC9 |
+| IDE | STM32CubeIDE with the integrated Device Configuration Tool (version 1.13.0 on the kit PC) |
+| Interfacing | ST-LINK debug probe (SWD) and the kit's DC supply, current-limited for the first run |
+
+## 10.3 Commutation and Speed Design
+
+The Hall sensors are read as the 3-bit code H1\<\<2 | H2\<\<1 | H3 (H1 = PB4, H2 = PB5, H3 = PC9). Each valid code selects one of six conduction steps, in which one phase is switched with PWM on its high side (TIMx CHx) and another phase conducts through its low side (CHxN); the third phase floats. Codes 0 and 7 cannot occur with healthy sensors and are ignored. The sign of target\_rpm selects the table and therefore the direction of rotation.
+
+| Hall code | target\_rpm ≥ 0 (comm\_table\_rev) | target\_rpm \< 0 (comm\_table) |
+| :-: | :-: | :-: |
+| 1 (001) | V high side PWM, W low side | W high side PWM, V low side |
+| 2 (010) | U high side PWM, V low side | V high side PWM, U low side |
+| 3 (011) | U high side PWM, W low side | W high side PWM, U low side |
+| 4 (100) | W high side PWM, U low side | U high side PWM, W low side |
+| 5 (101) | V high side PWM, U low side | U high side PWM, V low side |
+| 6 (110) | W high side PWM, V low side | V high side PWM, W low side |
+| 0 / 7 | Invalid — no commutation | Invalid — no commutation |
+
+The drive is open loop: the duty is calculated from the commanded speed only, as duty = 250 + 650 × |target\_rpm| / 2000 out of a PWM period of 2000, limited to 250 … 900. The profile steps through the speeds below, 5 s each, and then repeats.
+
+| target\_rpm | Compare value (of 2000) | Duty cycle |
+| :-: | :-: | :-: |
+| 500 | 412 | 20.6 % |
+| 1000 | 575 | 28.8 % |
+| 1500 | 737 | 36.9 % |
+| 2000 | 900 | 45.0 % |
+| Profile order | 500 → 1000 → 1500 → 2000 → 1500 → 1000 → (repeat) | 5 s per step |
+
+The measured speed is current\_rpm = Hall changes × 60 000 / (6 × 4 × window \[ms\]), recalculated every 250 ms, which gives a resolution of 10 rpm. If the motor is switching but no valid Hall change arrives for 1 s, all six outputs are turned off, EN\_GATE is pulled low and motor\_fault is set.
+
+| Live Expression | Meaning |
+| :-: | :-: |
+| target\_rpm | Commanded speed of the current profile step (negative = reverse) |
+| current\_rpm | Speed measured from the Hall sensors |
+| duty | PWM compare value (period 2000) |
+| profile\_step | 0 … 5 — which entry of profile\_rpm\[\] is running |
+| motor\_running / motor\_fault | 1 = outputs switching / 1 = stopped by the stall check |
+| stop\_motor | Write 1 to stop: all outputs off, EN\_GATE low, the motor coasts |
+| start\_profile | Write 1 to restart the profile from 500 rpm |
+| hall\_code | Present Hall code H1 H2 H3 |
+
+## 10.4 Configuration
+
+| Parameter | Value | Effect |
+| :-: | :-: | :-: |
+| Clock | HSE 8 MHz → PLL (M 4, N 80, P 2), APB2 ÷ 2 | SYSCLK = 80 MHz; TIM1 clock = 2 × 40 MHz = 80 MHz |
+| TIM1 Channels 1–3 | PWM Generation CHx CHxN | CH1/CH1N = PA8/PA7, CH2/CH2N = PA9/PB0, CH3/CH3N = PA10/PB1 |
+| Prescaler (PSC) | 0 | Counter clock = 80 MHz |
+| Counter Mode / Period (ARR) | Center Aligned mode1 / 2000 | PWM frequency = 80 MHz / (2 × 2000) = 20 kHz |
+| Repetition Counter / auto-reload preload | 1 / Enable | One update event per PWM period; ARR changes take effect at the update |
+| PWM channels 1–3 | PWM mode 1, Pulse 0, output compare preload Enable | CH and CHN polarity High, idle state Reset |
+| Dead Time | 40 | 40 × 12.5 ns = 500 ns between complementary edges |
+| Off-state selection (run / idle) | Enable | Disabled outputs are held at their inactive level |
+| Break / Automatic Output | Disabled | Outputs enabled by the HAL start calls |
+| PB4, PB5, PC9 (M0\_ENC\_A, M0\_ENC\_B, M0\_ENC\_Z) | GPIO\_EXTI, rising and falling edge, pull-up | Hall sensors H1, H2, H3, read by polling in the main loop |
+| PB12 (EN\_GATE) | GPIO\_Output, initial level Low | Gate driver off until Motor\_Start() |
+| SYS → Debug | Serial Wire (PA13, PA14) | ST-LINK connection |
+
+Figure 10.1: Device Configuration Tool — TIM1 channels 1 to 3 as PWM Generation CHx CHxN, prescaler 0, centre-aligned mode 1, period 2000 (motor\_speed\_auto.ioc)
+
+Figure 10.2: TIM1 parameter settings — dead time 40 and PWM Generation channels 1 to 3 (PWM mode 1, output compare preload enabled, CH and CHN polarity high)
+
+## 10.5 Execution Procedure
+
+1\. Safety: Set the kit supply to a low current limit for the first run and keep the motor shaft clear. Never leave the debugger halted with the outputs on; the program freezes TIM1 on a debugger halt so that the outputs switch off.
+
+2\. Project setup: Open the motor\_speed\_auto project in STM32CubeIDE for the STM32F405RGT6 (on the kit PC with STM32CubeIDE 1.13.0, use the copy prepared for that version).
+
+3\. Clock: Select the 8 MHz HSE crystal and set the PLL to M = 4, N = 80, P = 2 for SYSCLK = 80 MHz, with APB2 ÷ 2.
+
+4\. TIM1: Set Channels 1 to 3 to PWM Generation CHx CHxN. Set Prescaler 0, Counter Mode Center Aligned mode1, Counter Period 2000, Repetition Counter 1 and auto-reload preload Enable. Set Dead Time 40 and, for all three channels, PWM mode 1, Pulse 0, output compare preload Enable and both polarities High.
+
+5\. GPIO: Set PB4, PB5 and PC9 to GPIO\_EXTI with rising/falling-edge trigger and pull-up (Hall sensors), and PB12 (EN\_GATE) as an output with initial level Low. Save to regenerate the code.
+
+6\. Application code: Add the commutation tables, Duty\_FromRPM(), Motor\_ReadHall(), Motor\_Commutate(), Motor\_SetSpeed(), Motor\_Start() and Motor\_Stop(). In USER CODE BEGIN 2 freeze TIM1 on a debugger halt, start the TIM1 counter and request the profile; in the main loop run the profile, commutate on every valid Hall change, apply the stall check and update current\_rpm.
+
+7\. Build and flash: Build with zero errors and program the controller through the ST-LINK; confirm "Download verified successfully" in the console.
+
+8\. Run and observe: Resume the program and add target\_rpm, current\_rpm, duty, profile\_step, motor\_fault and hall\_code to Live Expressions. Watch the speed steps; write stop\_motor = 1 to stop the motor and start\_profile = 1 to start again.
+
+## 10.6 Source Code
+
+/\* AUTHOR: IMMANUEL DAVID
+
+REF: GTE-FD-01
+
+PROJECT: BLDC SIX-STEP HALL COMMUTATION, OPEN-LOOP SPEED PROFILE — STM32F405RGT6 (LAB 10) \*/
+
+\#include "main.h"
+
+\#include "tim.h"
+
+\#include "gpio.h"
+
+\#include \<stdlib.h\>
+
+\#define H1\_PIN GPIO\_PIN\_4
+
+\#define H1\_PORT GPIOB
+
+\#define H2\_PIN GPIO\_PIN\_5
+
+\#define H2\_PORT GPIOB
+
+\#define H3\_PIN GPIO\_PIN\_9
+
+\#define H3\_PORT GPIOC
+
+\#define RPM\_MIN -2000 //-1000//
+
+\#define RPM\_MAX 2000 // 1000 //
+
+/\* Duty mapped directly from target\_rpm magnitude - NO feedback correction \*/
+
+\#define DUTY\_MIN 250
+
+\#define DUTY\_MAX 900
+
+/\* Speed profile \*/
+
+\#define STEP\_TIME\_MS 5000U /\* each speed runs 5 s \*/
+
+\#define PROFILE\_STEPS (sizeof(profile\_rpm) / sizeof(profile\_rpm\[0\]))
+
+/\* Speed measurement and protection \*/
+
+\#define MOTOR\_POLE\_PAIRS 4U /\* 8 magnets \*/
+
+\#define RPM\_WINDOW\_MS 250U /\* current\_rpm updated 4 times a second \*/
+
+\#define STALL\_TIMEOUT\_MS 1000U /\* running but no Hall change -\> stop \*/
+
+/\* USER CODE END PD \*/
+
+/\* USER CODE BEGIN PV \*/
+
+/\* Up 500 -\> 2000, then down 2000 -\> 500, STEP\_TIME\_MS each. After the last
+
+\* entry (1000) it goes back to the first (500), so the pattern repeats:
+
+\* 500 1000 1500 2000 1500 1000 | 500 1000 1500 2000 1500 1000 | ...
+
+\* Use negative values for the other direction. \*/
+
+static const int16\_t profile\_rpm\[\] = { 500, 1000, 1500, 2000, 1500, 1000 };
+
+volatile int16\_t target\_rpm;
+
+volatile uint16\_t current\_rpm;
+
+volatile uint16\_t duty;
+
+volatile int8\_t dir;
+
+volatile uint8\_t profile\_step;
+
+volatile uint8\_t motor\_running;
+
+volatile uint8\_t motor\_fault;
+
+volatile uint8\_t start\_profile;
+
+volatile uint8\_t stop\_motor;
+
+volatile uint8\_t hall\_code;
+
+const uint8\_t comm\_table\[8\] = { 0xFF, 5, 3, 4, 1, 0, 2, 0xFF };
+
+const uint8\_t comm\_table\_rev\[8\] = { 0xFF, 2, 0, 1, 4, 3, 5, 0xFF };
+
+uint8\_t last\_hall = 0;
+
+/\* USER CODE END PV \*/
+
+void SystemClock\_Config(void);
+
+/\* USER CODE BEGIN PFP \*/
+
+void Motor\_Commutate(uint8\_t step, uint16\_t duty);
+
+uint8\_t Motor\_ReadHall(void);
+
+uint16\_t Duty\_FromRPM(int16\_t rpm);
+
+static void Motor\_SetSpeed(int16\_t rpm);
+
+static void Motor\_Start(void);
+
+static void Motor\_Stop(void);
+
+/\* USER CODE END PFP \*/
+
+/\* USER CODE BEGIN 0 \*/
+
+/\* Open-loop: duty scales with commanded RPM, NOT measured RPM \*/
+
+uint16\_t Duty\_FromRPM(int16\_t rpm)
+
+{
+
+uint16\_t abs\_rpm = (uint16\_t)abs(rpm);
+
+uint16\_t duty = (uint16\_t)(DUTY\_MIN + (uint32\_t)(DUTY\_MAX - DUTY\_MIN) \* abs\_rpm / RPM\_MAX);
+
+if (duty \> DUTY\_MAX) duty = DUTY\_MAX;
+
+if (duty \< DUTY\_MIN) duty = DUTY\_MIN;
+
+return duty;
+
+}
+
+uint8\_t Motor\_ReadHall(void)
+
+{
+
+return (uint8\_t)((HAL\_GPIO\_ReadPin(H1\_PORT,H1\_PIN)\<\<2) |
+
+(HAL\_GPIO\_ReadPin(H2\_PORT,H2\_PIN)\<\<1) |
+
+HAL\_GPIO\_ReadPin(H3\_PORT,H3\_PIN));
+
+}
+
+void Motor\_Commutate(uint8\_t step, uint16\_t duty)
+
+{
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_1);
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_2);
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_3);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_1);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_2);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_3);
+
+/\* A low side started alone (CHxN) follows its own channel's compare
+
+\* value. All three get the duty, so the low side is never stuck at the
+
+\* reset value 0 (= no current, motor cannot start). \*/
+
+\_\_HAL\_TIM\_SET\_COMPARE(\&htim1, TIM\_CHANNEL\_1, duty);
+
+\_\_HAL\_TIM\_SET\_COMPARE(\&htim1, TIM\_CHANNEL\_2, duty);
+
+\_\_HAL\_TIM\_SET\_COMPARE(\&htim1, TIM\_CHANNEL\_3, duty);
+
+switch (step)
+
+{
+
+case 0: HAL\_TIM\_PWM\_Start(\&htim1,TIM\_CHANNEL\_1); HAL\_TIMEx\_PWMN\_Start(\&htim1,TIM\_CHANNEL\_2); break;
+
+case 1: HAL\_TIM\_PWM\_Start(\&htim1,TIM\_CHANNEL\_1); HAL\_TIMEx\_PWMN\_Start(\&htim1,TIM\_CHANNEL\_3); break;
+
+case 2: HAL\_TIM\_PWM\_Start(\&htim1,TIM\_CHANNEL\_2); HAL\_TIMEx\_PWMN\_Start(\&htim1,TIM\_CHANNEL\_3); break;
+
+case 3: HAL\_TIM\_PWM\_Start(\&htim1,TIM\_CHANNEL\_2); HAL\_TIMEx\_PWMN\_Start(\&htim1,TIM\_CHANNEL\_1); break;
+
+case 4: HAL\_TIM\_PWM\_Start(\&htim1,TIM\_CHANNEL\_3); HAL\_TIMEx\_PWMN\_Start(\&htim1,TIM\_CHANNEL\_1); break;
+
+case 5: HAL\_TIM\_PWM\_Start(\&htim1,TIM\_CHANNEL\_3); HAL\_TIMEx\_PWMN\_Start(\&htim1,TIM\_CHANNEL\_2); break;
+
+default: break;
+
+}
+
+}
+
+/\* target\_rpm -\> duty and direction \*/
+
+static void Motor\_SetSpeed(int16\_t rpm)
+
+{
+
+if (rpm \> RPM\_MAX) rpm = RPM\_MAX;
+
+if (rpm \< RPM\_MIN) rpm = RPM\_MIN;
+
+target\_rpm = rpm;
+
+duty = Duty\_FromRPM(rpm);
+
+dir = (rpm \>= 0) ? -1 : 1;
+
+}
+
+/\* Enable the gate driver and energise the step for the rotor's present
+
+\* position, so the motor starts from standstill without a push. \*/
+
+static void Motor\_Start(void)
+
+{
+
+uint8\_t hall;
+
+uint8\_t step;
+
+HAL\_GPIO\_WritePin(EN\_GATE\_GPIO\_Port, EN\_GATE\_Pin, GPIO\_PIN\_SET);
+
+HAL\_Delay(100);
+
+motor\_running = 1;
+
+hall = Motor\_ReadHall();
+
+last\_hall = hall;
+
+if (hall \!= 0 && hall \!= 7)
+
+{
+
+step = (dir \> 0) ? comm\_table\[hall\] : comm\_table\_rev\[hall\];
+
+if (step \!= 0xFF)
+
+Motor\_Commutate(step, duty);
+
+}
+
+}
+
+/\* All six FETs off, gate driver off: the motor coasts to a stop \*/
+
+static void Motor\_Stop(void)
+
+{
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_1);
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_2);
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_3);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_1);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_2);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_3);
+
+HAL\_GPIO\_WritePin(EN\_GATE\_GPIO\_Port, EN\_GATE\_Pin, GPIO\_PIN\_RESET);
+
+motor\_running = 0;
+
+}
+
+/\* USER CODE END 0 \*/
+
+int main(void)
+
+{
+
+/\* USER CODE BEGIN 1 \*/
+
+uint32\_t step\_start = 0; /\* when the current profile step began \*/
+
+uint32\_t last\_edge = 0; /\* time of the last Hall change \*/
+
+uint32\_t win\_start = 0; /\* rpm measurement window \*/
+
+uint32\_t win\_edges = 0;
+
+/\* USER CODE END 1 \*/
+
+HAL\_Init();
+
+/\* Configure the system clock \*/
+
+SystemClock\_Config();
+
+/\* USER CODE BEGIN SysInit \*/
+
+HAL\_Delay(500);
+
+/\* USER CODE END SysInit \*/
+
+/\* Initialize all configured peripherals \*/
+
+MX\_GPIO\_Init();
+
+MX\_TIM1\_Init();
+
+/\* USER CODE BEGIN 2 \*/
+
+/\* Debugger pause / breakpoint: TIM1 outputs off (as if braked), so the
+
+\* motor is never left with one FET pair switched on while halted \*/
+
+\_\_HAL\_DBGMCU\_FREEZE\_TIM1();
+
+HAL\_TIM\_Base\_Start(\&htim1);
+
+last\_hall = Motor\_ReadHall();
+
+start\_profile = 1; /\* run the profile once at power-up \*/
+
+/\* USER CODE END 2 \*/
+
+/\* Infinite loop \*/
+
+/\* USER CODE BEGIN WHILE \*/
+
+while (1)
+
+{
+
+uint32\_t now = HAL\_GetTick();
+
+uint8\_t hall;
+
+/\* (Re)start the profile. Also used from the debugger: start\_profile = 1 \*/
+
+if (start\_profile)
+
+{
+
+start\_profile = 0;
+
+if (motor\_running)
+
+Motor\_Stop(); /\* restart while running: switch off first \*/
+
+motor\_fault = 0;
+
+profile\_step = 0;
+
+Motor\_SetSpeed(profile\_rpm\[0\]);
+
+Motor\_Start();
+
+now = HAL\_GetTick();
+
+step\_start = now;
+
+last\_edge = now;
+
+}
+
+/\* Stop from the debugger: stop\_motor = 1 \*/
+
+if (stop\_motor)
+
+{
+
+stop\_motor = 0;
+
+Motor\_Stop();
+
+target\_rpm = 0;
+
+duty = 0;
+
+}
+
+/\* Next speed every STEP\_TIME\_MS; after the last entry back to the first \*/
+
+if (motor\_running && (now - step\_start \>= STEP\_TIME\_MS))
+
+{
+
+step\_start = now;
+
+profile\_step++;
+
+if (profile\_step \>= PROFILE\_STEPS)
+
+profile\_step = 0;
+
+Motor\_SetSpeed(profile\_rpm\[profile\_step\]);
+
+}
+
+hall = Motor\_ReadHall();
+
+hall\_code = hall;
+
+/\* Only commutate on a genuine, valid Hall transition \*/
+
+if (hall \!= last\_hall && hall \!= 0 && hall \!= 7)
+
+{
+
+if (motor\_running)
+
+{
+
+uint8\_t step = (dir \> 0) ? comm\_table\[hall\] : comm\_table\_rev\[hall\];
+
+if (step \!= 0xFF)
+
+Motor\_Commutate(step, duty);
+
+}
+
+last\_hall = hall;
+
+last\_edge = now;
+
+win\_edges++;
+
+}
+
+/\* Safety: switching but the rotor is not turning \*/
+
+if (motor\_running && (now - last\_edge \>= STALL\_TIMEOUT\_MS))
+
+{
+
+Motor\_Stop();
+
+motor\_fault = 1;
+
+}
+
+/\* Measured speed: Hall changes counted over RPM\_WINDOW\_MS.
+
+\* 6 changes per electrical turn, MOTOR\_POLE\_PAIRS electrical turns per
+
+\* mechanical turn. \*/
+
+if (now - win\_start \>= RPM\_WINDOW\_MS)
+
+{
+
+current\_rpm = (uint16\_t)((win\_edges \* 60000U) /
+
+(6U \* MOTOR\_POLE\_PAIRS \* (now - win\_start)));
+
+win\_edges = 0;
+
+win\_start = now;
+
+}
+
+/\* USER CODE END WHILE \*/
+
+/\* USER CODE BEGIN 3 \*/
+
+}
+
+/\* USER CODE END 3 \*/
+
+}
+
+void SystemClock\_Config(void)
+
+{
+
+RCC\_OscInitTypeDef RCC\_OscInitStruct = {0};
+
+RCC\_ClkInitTypeDef RCC\_ClkInitStruct = {0};
+
+\_\_HAL\_RCC\_PWR\_CLK\_ENABLE();
+
+\_\_HAL\_PWR\_VOLTAGESCALING\_CONFIG(PWR\_REGULATOR\_VOLTAGE\_SCALE1);
+
+RCC\_OscInitStruct.OscillatorType = RCC\_OSCILLATORTYPE\_HSE;
+
+RCC\_OscInitStruct.HSEState = RCC\_HSE\_ON;
+
+RCC\_OscInitStruct.PLL.PLLState = RCC\_PLL\_ON;
+
+RCC\_OscInitStruct.PLL.PLLSource = RCC\_PLLSOURCE\_HSE;
+
+RCC\_OscInitStruct.PLL.PLLM = 4;
+
+RCC\_OscInitStruct.PLL.PLLN = 80;
+
+RCC\_OscInitStruct.PLL.PLLP = RCC\_PLLP\_DIV2;
+
+RCC\_OscInitStruct.PLL.PLLQ = 4;
+
+if (HAL\_RCC\_OscConfig(\&RCC\_OscInitStruct) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+RCC\_ClkInitStruct.ClockType = RCC\_CLOCKTYPE\_HCLK|RCC\_CLOCKTYPE\_SYSCLK
+
+|RCC\_CLOCKTYPE\_PCLK1|RCC\_CLOCKTYPE\_PCLK2;
+
+RCC\_ClkInitStruct.SYSCLKSource = RCC\_SYSCLKSOURCE\_PLLCLK;
+
+RCC\_ClkInitStruct.AHBCLKDivider = RCC\_SYSCLK\_DIV1;
+
+RCC\_ClkInitStruct.APB1CLKDivider = RCC\_HCLK\_DIV2;
+
+RCC\_ClkInitStruct.APB2CLKDivider = RCC\_HCLK\_DIV2;
+
+if (HAL\_RCC\_ClockConfig(\&RCC\_ClkInitStruct, FLASH\_LATENCY\_2) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+}
+
+/\* MX\_TIM1\_Init() (tim.c) and MX\_GPIO\_Init() (gpio.c) are generated from the configuration above \*/
+
+/\* End of File \*/
+
+## 10.7 Expected Output
+
+Start-up: At power-up the profile starts at target\_rpm = 500 (duty 412 of 2000). Motor\_Start() enables the gate driver and energises the step for the present Hall code, so the motor starts from standstill without a push.
+
+Commutation: Every valid Hall change selects the next step, so the motor turns continuously in one direction with six steps per electrical revolution; a negative target\_rpm reverses it.
+
+Speed profile: target\_rpm steps 500 → 1000 → 1500 → 2000 → 1500 → 1000 every 5 s and repeats, with the duty stepping 412, 575, 737, 900.
+
+Measured speed: current\_rpm, updated every 250 ms in 10 rpm steps, rises and falls with each duty step. Because the drive is open loop, it does not equal target\_rpm exactly; it depends on the supply voltage and the load.
+
+PWM signals: At 20 kHz, centre-aligned, the active high side switches with complementary low-side pulses separated by 500 ns of dead time.
+
+Protection: If the rotor is blocked, the outputs switch off within 1 s and motor\_fault reads 1. Halting the debugger freezes TIM1 and turns the outputs off.
+
+## 10.8 Observed Output
+
+The program was built and downloaded to the STM32F405RGT6 over the ST-LINK; the console reported "Download verified successfully". The motor was run from the debug session on the kit PC with the speed variables in Live Expressions (Figure 10.3), where target\_rpm reads −1899, a command in the reverse direction. The motor ran under Hall-sensor commutation as expected.
+
+Figure 10.3: JAN-KAI Motor Training Kit — STM32CubeIDE debug session on the STM32F405RGT6, download verified over ST-LINK, target\_rpm in Live Expressions
+
+## 10.9 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. Six-step BLDC commutation was implemented on the STM32F405RGT6 with TIM1 producing three complementary, centre-aligned 20 kHz PWM pairs with 500 ns dead time, the step being chosen from the Hall code. The speed was set in open loop by mapping target\_rpm to the duty cycle, the actual speed was measured from the Hall transitions, and a stall check protected the drive. Because the measured speed differs from the command under load, the natural next step is to close the loop with a PI controller acting on current\_rpm.
+
+# Experiment 11: CAN\_MASTER\_UART
+
+## 11.1 AIM
+
+To implement the master node of the CAN Communication Training Kit on an STM32F103C8T6, bridging a LabVIEW front panel to the CAN bus. The master receives command lines from LabVIEW over USART2 (9600 baud, 8-N-1, interrupt-driven), reads five debounced panel switches, transmits a one-byte standard CAN frame at 500 kbit/s whenever a function changes state, and reports the switch states back to LabVIEW. The exercise combines interrupt-driven UART reception, line parsing, edge detection, switch debouncing and CAN transmission in one event-driven main loop, and drives the receiving nodes of the kit such as the front-light node of Experiment 9.
+
+## 11.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Master board | STM32F103C8T6 (Arm Cortex-M3, 72 MHz) connected to the kit's CAN bus through a CAN transceiver |
+| Receiving nodes | Actuator nodes of the CAN Communication Training Kit, including the front-light node of Experiment 9 |
+| Host | PC running the LabVIEW front panel, connected to PA2 (TX) / PA3 (RX) through a USB-to-UART adapter |
+| IDE | STM32CubeIDE with the integrated Device Configuration Tool |
+| Interfacing | ST-LINK/V2 debug probe over Serial Wire Debug (SWDIO, SWCLK) |
+
+## 11.3 Message Definition
+
+LabVIEW and the master exchange plain-text lines terminated by a newline:
+
+| Direction | Line format | Meaning |
+| :-: | :-: | :-: |
+| LabVIEW → master | "\<steering\> \<buttons\>\\n" | steering = steering-wheel value (float); buttons = 14-bit integer, one bit per panel button |
+| Master → LabVIEW | "\<hazard\> \<parking\> \<front light\> \<back light\> \<charger lid\>\\n" | Physical switch states (0/1), sent only when one of them changes |
+
+Every CAN frame is a standard data frame with DLC 1. Panel buttons toggle their function on a rising edge (button bit 0 → 1); the horn follows the button state; door and charger-lid motors alternate between 1 (open) and 2 (close).
+
+| CAN ID | Source | Data |
+| :-: | :-: | :-: |
+| 0x101 / 0x102 | Button 10 / 11 — front / back wiper | Toggle 0 / 1 |
+| 0x103 / 0x104 | Button 2 / 3 — front / back door motor | 1 = open, 2 = close (alternating) |
+| 0x105 | Switch PB0 — charger lid (rising edge) | 1 = open, 2 = close (alternating) |
+| 0x106 / 0x107 | Switch PB4 / PB5 — front / back light | Switch state 0 / 1 |
+| 0x108 + 0x111 | Button 6 — left indicator | Toggle 0 / 1 on both IDs |
+| 0x109 + 0x110 | Button 9 — right indicator | Toggle 0 / 1 on both IDs |
+| 0x108 – 0x111 | Switch PB1 — hazard | Switch state on all four indicator IDs |
+| 0x112 | Button 7 — horn | 1 while pressed, 0 when released |
+| 0x113 / 0x120 | Button 12 / 13 — forward / rear gear | Toggle; selecting one gear clears the other, both IDs sent |
+| 0x114 | Steering value from LabVIEW | Signed value sent as one byte (read as int8\_t) |
+| 0x115 / 0x116 | Button 0 / 5 — front / back bonnet | Toggle 0 / 1 |
+| 0x117 | Button 8 — AC | Toggle 0 / 1 |
+| 0x118 / 0x119 | Button 1 / 4 — front / back door | Toggle 0 / 1 |
+| 0x11B | Switch PB10 — parking | Switch state 0 / 1 |
+
+## 11.4 Configuration
+
+The CAN set-up is the same as in Experiment 9, so that the master and every receiving node run at the same bit rate; the master adds USART2 and the panel inputs.
+
+| Parameter | Value | Effect |
+| :-: | :-: | :-: |
+| SYS → Debug | Serial Wire | Releases PB4 (JTAG NJTRST) for use as a switch input |
+| RCC / clock | HSE 8 MHz crystal → PLL × 9 | SYSCLK = 72 MHz, APB1 = 36 MHz (CAN and USART2 clock) |
+| CAN pins | PA11 = CAN\_RX, PA12 = CAN\_TX | Connected to the transceiver |
+| CAN bit timing | Prescaler 4, BS1 15 tq, BS2 2 tq, SJW 1 tq | 18 tq × 111.1 ns = 2 µs → 500 kbit/s, sample point 88.9 % |
+| CAN options | Normal mode, Automatic Bus-Off Management Enable, Automatic Retransmission Enable | Same as Experiment 9 |
+| USART2 | Asynchronous, PA2 = TX, PA3 = RX | 9600 baud, 8 data bits, no parity, 1 stop bit, TX and RX |
+| NVIC | USART2 global interrupt enabled | One-byte HAL\_UART\_Receive\_IT() reception |
+| PB0, PB1, PB4, PB5, PB10 | GPIO\_Input, pull-down | Switches: charger lid, hazard, front light, back light, parking |
+| PA5 (LED\_TX), PC13 (LED\_BOARD) | GPIO\_Output, push-pull | Toggled on every frame placed in a TX mailbox |
+
+Figure 11.1: Device Configuration Tool — CAN activated on PA11/PA12 of the STM32F103C8T6 with prescaler 4, 15 + 2 time quanta, 500 000 bit/s
+
+The master only transmits, so no acceptance filter is configured. CAN\_Send() waits at most 10 ms for a free transmit mailbox, so the program keeps running even when no node is on the bus to acknowledge the frames.
+
+## 11.5 Execution Procedure
+
+1\. Project setup: Create (or open) the CAN\_UART project for the STM32F103C8T6 in STM32CubeIDE.
+
+2\. System core and CAN: Apply the SYS, RCC and CAN settings of Experiment 9: Serial Wire debug, HSE → PLL × 9 (72 MHz, APB1 36 MHz), CAN on PA11/PA12 with Prescaler 4, Bit Segment 1 = 15 tq, Bit Segment 2 = 2 tq, SJW 1 tq. Confirm that the tool reports 500 000 bit/s, the same as every node on the bus.
+
+3\. USART2: Enable USART2 in Asynchronous mode (PA2/PA3) at 9600 baud, 8-N-1, and tick USART2 global interrupt under NVIC Settings.
+
+4\. GPIO: Set PB0, PB1, PB4, PB5 and PB10 as GPIO\_Input with pull-down and label them SW\_CHARGER\_LID, SW\_HAZARD, SW\_FRONT\_LIGHT, SW\_BACK\_LIGHT and SW\_PARKING. Set PA5 (LED\_TX) and PC13 (LED\_BOARD) as outputs. Save to regenerate the code.
+
+5\. UART reception: Implement HAL\_UART\_RxCpltCallback() to collect printable bytes into rx\_buffer, copy a finished line into rx\_line on \\n or \\r and set data\_ready, then re-arm HAL\_UART\_Receive\_IT(). Implement HAL\_UART\_ErrorCallback() to clear the error flags and re-arm reception.
+
+6\. Main loop: When data\_ready is set, parse the line with Parse\_Line(), unpack the 14 button bits, send a CAN frame for each rising edge, for the horn state and for a changed steering value. Then debounce the five switches, send a frame for each changed switch and report the switch states to LabVIEW with Check\_And\_Send\_GPIO\_Status().
+
+7\. Build and flash: Build with zero errors and program the master through the ST-LINK.
+
+8\. Connect and test: Connect the master to the kit's CAN bus and the USB-to-UART adapter to the PC, start the LabVIEW front panel at 9600 baud, then operate the panel buttons and the physical switches and watch the receiving nodes.
+
+## 11.6 Source Code
+
+/\* AUTHOR: IMMANUEL DAVID
+
+REF: GTE-FD-01
+
+PROJECT: CAN MASTER WITH LABVIEW UART BRIDGE — STM32F103C8T6 (LAB 11) \*/
+
+\#include "main.h"
+
+\#include "can.h"
+
+\#include "usart.h"
+
+\#include "gpio.h"
+
+/\* USER CODE BEGIN Includes \*/
+
+\#include \<stdio.h\>
+
+\#include \<string.h\>
+
+\#include \<stdlib.h\>
+
+/\* USER CODE END Includes \*/
+
+/\* USER CODE BEGIN PD \*/
+
+\#define RX\_BUFFER\_SIZE 64
+
+\#define NUM\_BUTTONS 14
+
+\#define CAN\_TX\_TIMEOUT\_MS 10U /\* max wait for a free TX mailbox \*/
+
+/\* USER CODE END PD \*/
+
+/\* USER CODE BEGIN PV \*/
+
+uint8\_t rx\_byte;
+
+char rx\_buffer\[RX\_BUFFER\_SIZE\]; /\* filled by the UART interrupt \*/
+
+char rx\_line\[RX\_BUFFER\_SIZE\]; /\* complete line handed to main loop \*/
+
+uint8\_t rx\_index = 0;
+
+float steering\_value = 0.0f;
+
+int raw\_button\_data = 0;
+
+volatile uint8\_t data\_ready = 0;
+
+int buttons\[NUM\_BUTTONS\] = {0};
+
+static int prev\_buttons\[NUM\_BUTTONS\] = {0};
+
+CAN\_TxHeaderTypeDef TxHeader;
+
+uint8\_t TxData\[1\];
+
+uint32\_t TxMailbox;
+
+uint8\_t counter;
+
+uint8\_t prev\_steering\_cmd = 0;
+
+uint8\_t pin\_front\_light = 0;
+
+uint8\_t pin\_back\_light = 0;
+
+uint8\_t pin\_hazard = 0;
+
+uint8\_t pin\_parking = 0;
+
+uint8\_t pin\_charger\_lid = 0;
+
+uint8\_t prev\_pin\_front\_light = 0;
+
+uint8\_t prev\_pin\_back\_light = 0;
+
+uint8\_t prev\_pin\_hazard = 0;
+
+uint8\_t prev\_pin\_parking = 0;
+
+uint8\_t prev\_pin\_charger\_lid = 0;
+
+uint8\_t wiper\_front\_motor\_cmd = 0;
+
+uint8\_t wiper\_back\_motor\_cmd = 0;
+
+uint8\_t door\_front\_motor\_cmd = 0; // 0=Idle, 1=Open Target, 2=Close Target
+
+uint8\_t door\_back\_motor\_cmd = 0;
+
+uint8\_t charger\_lid\_motor\_cmd = 0;
+
+uint8\_t steering\_cmd = 0;
+
+uint8\_t forward\_gear\_cmd = 0;
+
+uint8\_t front\_bonet\_cmd = 0;
+
+uint8\_t back\_bonet\_cmd = 0;
+
+uint8\_t AC\_cmd = 0;
+
+uint8\_t front\_door\_cmd = 0;
+
+uint8\_t back\_door\_cmd = 0;
+
+uint8\_t right\_indicator\_active = 0;
+
+uint8\_t left\_indicator\_active = 0;
+
+uint8\_t rear\_gear\_cmd = 0;
+
+/\* USER CODE END PV \*/
+
+void SystemClock\_Config(void);
+
+/\* USER CODE BEGIN PFP \*/
+
+void Read\_Physical\_Inputs(void);
+
+void Check\_And\_Send\_GPIO\_Status(void);
+
+/\* USER CODE END PFP \*/
+
+/\* USER CODE BEGIN 0 \*/
+
+void Unpack\_Buttons(uint32\_t data) {
+
+for (int i = 0; i \< NUM\_BUTTONS; i++) {
+
+buttons\[i\] = (data & (1UL \<\< i)) ? 1 : 0;
+
+}
+
+}
+
+void CAN\_Send(uint16\_t id, uint8\_t value)
+
+{
+
+TxHeader.StdId = id & 0x7FF;
+
+TxHeader.ExtId = 0;
+
+TxHeader.IDE = CAN\_ID\_STD;
+
+TxHeader.RTR = CAN\_RTR\_DATA;
+
+TxHeader.DLC = 1;
+
+TxHeader.TransmitGlobalTime = DISABLE;
+
+TxData\[0\] = value;
+
+/\* wait (bounded) for a free mailbox; with no other node ACKing,
+
+the 3 mailboxes stay full and we give up after the timeout \*/
+
+uint32\_t start = HAL\_GetTick();
+
+while (HAL\_CAN\_GetTxMailboxesFreeLevel(\&hcan) == 0)
+
+{
+
+if ((HAL\_GetTick() - start) \> CAN\_TX\_TIMEOUT\_MS) return;
+
+}
+
+if (HAL\_CAN\_AddTxMessage(\&hcan, \&TxHeader, TxData, \&TxMailbox) == HAL\_OK)
+
+{
+
+HAL\_GPIO\_TogglePin(LED\_TX\_GPIO\_Port, LED\_TX\_Pin); /\* PA5 \*/
+
+HAL\_GPIO\_TogglePin(LED\_BOARD\_GPIO\_Port, LED\_BOARD\_Pin); /\* PC13 \*/
+
+counter++;
+
+}
+
+}
+
+//2nd program read data
+
+void Read\_Physical\_Inputs(void)
+
+{
+
+// 1. Debounce counters for each physical input pin
+
+static uint16\_t front\_light\_debounce = 0;
+
+static uint16\_t back\_light\_debounce = 0;
+
+static uint16\_t hazard\_debounce = 0;
+
+static uint16\_t parking\_debounce = 0;
+
+static uint16\_t charger\_debounce = 0;
+
+// Threshold: How many consecutive matching loops needed to accept a change
+
+// You can adjust this value (higher = more noise filtering, but slightly more latency)
+
+const uint16\_t DEBOUNCE\_THRESHOLD = 50;
+
+// 2. Read current raw states from hardware registers
+
+uint8\_t raw\_front = (HAL\_GPIO\_ReadPin(SW\_FRONT\_LIGHT\_GPIO\_Port, SW\_FRONT\_LIGHT\_Pin) == GPIO\_PIN\_SET); // PB4
+
+uint8\_t raw\_back = (HAL\_GPIO\_ReadPin(SW\_BACK\_LIGHT\_GPIO\_Port, SW\_BACK\_LIGHT\_Pin) == GPIO\_PIN\_SET); // PB5 (was PC4)
+
+uint8\_t raw\_hazard = (HAL\_GPIO\_ReadPin(SW\_HAZARD\_GPIO\_Port, SW\_HAZARD\_Pin) == GPIO\_PIN\_SET); // PB1 (was PC0)
+
+uint8\_t raw\_parking = (HAL\_GPIO\_ReadPin(SW\_PARKING\_GPIO\_Port, SW\_PARKING\_Pin) == GPIO\_PIN\_SET); // PB10 (was PC3)
+
+uint8\_t raw\_charger = (HAL\_GPIO\_ReadPin(SW\_CHARGER\_LID\_GPIO\_Port, SW\_CHARGER\_LID\_Pin) == GPIO\_PIN\_SET); // PB0
+
+// 3. Process Front Light Debouncing
+
+if (raw\_front \!= pin\_front\_light) {
+
+front\_light\_debounce++;
+
+if (front\_light\_debounce \>= DEBOUNCE\_THRESHOLD) {
+
+pin\_front\_light = raw\_front;
+
+front\_light\_debounce = 0;
+
+}
+
+} else {
+
+front\_light\_debounce = 0;
+
+}
+
+// 4. Process Back Light Debouncing
+
+if (raw\_back \!= pin\_back\_light) {
+
+back\_light\_debounce++;
+
+if (back\_light\_debounce \>= DEBOUNCE\_THRESHOLD) {
+
+pin\_back\_light = raw\_back;
+
+back\_light\_debounce = 0;
+
+}
+
+} else {
+
+back\_light\_debounce = 0;
+
+}
+
+// 5. Process Hazard Debouncing
+
+if (raw\_hazard \!= pin\_hazard) {
+
+hazard\_debounce++;
+
+if (hazard\_debounce \>= DEBOUNCE\_THRESHOLD) {
+
+pin\_hazard = raw\_hazard;
+
+hazard\_debounce = 0;
+
+}
+
+} else {
+
+hazard\_debounce = 0;
+
+}
+
+// 6. Process Parking Debouncing
+
+if (raw\_parking \!= pin\_parking) {
+
+parking\_debounce++;
+
+if (parking\_debounce \>= DEBOUNCE\_THRESHOLD) {
+
+pin\_parking = raw\_parking;
+
+parking\_debounce = 0;
+
+}
+
+} else {
+
+parking\_debounce = 0;
+
+}
+
+// 7. Process Charger Lid Debouncing
+
+if (raw\_charger \!= pin\_charger\_lid) {
+
+charger\_debounce++;
+
+if (charger\_debounce \>= DEBOUNCE\_THRESHOLD) {
+
+pin\_charger\_lid = raw\_charger;
+
+charger\_debounce = 0;
+
+}
+
+} else {
+
+charger\_debounce = 0;
+
+}
+
+}
+
+/\* Reports the switch states to LabVIEW over UART whenever one changes.
+
+NOTE: it keeps its OWN "last sent" copies. The main loop already copies
+
+pin\_\* into prev\_pin\_\* right after sending CAN, so comparing against
+
+prev\_pin\_\* here (as in the original) would never see a change and LabVIEW
+
+would never get a line. \*/
+
+void Check\_And\_Send\_GPIO\_Status(void)
+
+{
+
+static uint8\_t sent\_front\_light = 0;
+
+static uint8\_t sent\_back\_light = 0;
+
+static uint8\_t sent\_hazard = 0;
+
+static uint8\_t sent\_parking = 0;
+
+static uint8\_t sent\_charger\_lid = 0;
+
+// 1. Check if any pin has changed
+
+if (pin\_front\_light \!= sent\_front\_light ||
+
+pin\_back\_light \!= sent\_back\_light ||
+
+pin\_hazard \!= sent\_hazard ||
+
+pin\_parking \!= sent\_parking ||
+
+pin\_charger\_lid \!= sent\_charger\_lid)
+
+{
+
+char tx\_buffer\[64\];
+
+// 2. Format the string (Space separated, ending with Newline for LabVIEW)
+
+int len = sprintf(tx\_buffer, "%d %d %d %d %d\\n",
+
+pin\_hazard,
+
+pin\_parking,
+
+pin\_front\_light,
+
+pin\_back\_light,
+
+pin\_charger\_lid);
+
+// 3. Transmit via UART
+
+HAL\_UART\_Transmit(\&huart2, (uint8\_t\*)tx\_buffer, len, 100);
+
+// 4. Remember what was sent
+
+sent\_front\_light = pin\_front\_light;
+
+sent\_back\_light = pin\_back\_light;
+
+sent\_hazard = pin\_hazard;
+
+sent\_parking = pin\_parking;
+
+sent\_charger\_lid = pin\_charger\_lid;
+
+}
+
+}
+
+void HAL\_UART\_RxCpltCallback(UART\_HandleTypeDef \*huart) {
+
+if (huart-\>Instance == USART2) {
+
+if (rx\_byte == '\\n' || rx\_byte == '\\r') {
+
+if (rx\_index \> 0 && \!data\_ready) {
+
+/\* hand a copy to the main loop so new bytes can't overwrite
+
+the line while it is being parsed \*/
+
+rx\_buffer\[rx\_index\] = '\\0';
+
+memcpy(rx\_line, rx\_buffer, rx\_index + 1);
+
+data\_ready = 1;
+
+}
+
+rx\_index = 0;
+
+}
+
+else {
+
+if (rx\_index \< RX\_BUFFER\_SIZE - 1) {
+
+if (rx\_byte \>= 32 && rx\_byte \<= 126) {
+
+rx\_buffer\[rx\_index++\] = rx\_byte;
+
+}
+
+}
+
+}
+
+HAL\_UART\_Receive\_IT(\&huart2, \&rx\_byte, 1);
+
+}
+
+}
+
+/\* On an overrun/noise/framing error HAL aborts the reception - restart it,
+
+otherwise the board stops listening to LabVIEW for good. \*/
+
+void HAL\_UART\_ErrorCallback(UART\_HandleTypeDef \*huart) {
+
+if (huart-\>Instance == USART2) {
+
+\_\_HAL\_UART\_CLEAR\_PEFLAG(huart); /\* clears PE/FE/NE/ORE on F1 \*/
+
+rx\_index = 0;
+
+HAL\_UART\_Receive\_IT(\&huart2, \&rx\_byte, 1);
+
+}
+
+}
+
+/\* Parses "\<float\> \<int\>" - same result as sscanf("%f %d") == 2, without
+
+needing the "-u \_scanf\_float" linker flag that newlib-nano requires. \*/
+
+static int Parse\_Line(const char \*line, float \*steer, int \*btns)
+
+{
+
+char \*end1, \*end2;
+
+float f = strtof(line, \&end1);
+
+if (end1 == line) return 0;
+
+long b = strtol(end1, \&end2, 10);
+
+if (end2 == end1) return 0;
+
+\*steer = f;
+
+\*btns = (int)b;
+
+return 1;
+
+}
+
+/\* USER CODE END 0 \*/
+
+int main(void)
+
+{
+
+HAL\_Init();
+
+/\* Configure the system clock \*/
+
+SystemClock\_Config();
+
+/\* Initialize all configured peripherals \*/
+
+MX\_GPIO\_Init();
+
+MX\_CAN\_Init();
+
+MX\_USART2\_UART\_Init();
+
+/\* USER CODE BEGIN 2 \*/
+
+if (HAL\_CAN\_Start(\&hcan) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+HAL\_UART\_Receive\_IT(\&huart2, \&rx\_byte, 1);
+
+/\* USER CODE END 2 \*/
+
+/\* Infinite loop \*/
+
+/\* USER CODE BEGIN WHILE \*/
+
+while (1)
+
+{
+
+/\* --- 1. EVENT-DRIVEN LABVIEW UART DATA --- \*/
+
+if (data\_ready)
+
+{
+
+if (Parse\_Line(rx\_line, \&steering\_value, \&raw\_button\_data))
+
+{
+
+Unpack\_Buttons((uint32\_t)raw\_button\_data);
+
+for (int i = 0; i \< NUM\_BUTTONS; i++)
+
+{
+
+if (i == 7) continue; // Horn is momentary, handled below
+
+// Detect Rising Edge (Button pressed)
+
+if (buttons\[i\] == 1 && prev\_buttons\[i\] == 0)
+
+{
+
+switch(i)
+
+{
+
+case 0:
+
+front\_bonet\_cmd ^= 1;
+
+CAN\_Send(0x115, front\_bonet\_cmd);
+
+break;
+
+case 1:
+
+front\_door\_cmd ^= 1;
+
+CAN\_Send(0x118, front\_door\_cmd);
+
+break;
+
+/\* ---- SMART ACTUATOR DOOR MOTORS ---- \*/
+
+case 2: // Front Door Motor Toggle
+
+if (door\_front\_motor\_cmd == 1) door\_front\_motor\_cmd = 2; // Was open, send close command
+
+else door\_front\_motor\_cmd = 1; // Was closed/idle, send open command
+
+CAN\_Send(0x103, door\_front\_motor\_cmd); // Send EXACTLY ONCE
+
+break;
+
+case 3: // Back Door Motor Toggle
+
+if (door\_back\_motor\_cmd == 1) door\_back\_motor\_cmd = 2;
+
+else door\_back\_motor\_cmd = 1;
+
+CAN\_Send(0x104, door\_back\_motor\_cmd); // Send EXACTLY ONCE
+
+break;
+
+/\* ------------------------------------ \*/
+
+case 4:
+
+back\_door\_cmd ^= 1;
+
+CAN\_Send(0x119, back\_door\_cmd);
+
+break;
+
+case 5:
+
+back\_bonet\_cmd ^= 1;
+
+CAN\_Send(0x116, back\_bonet\_cmd);
+
+break;
+
+case 6:
+
+left\_indicator\_active ^= 1;
+
+CAN\_Send(0x108, left\_indicator\_active);
+
+CAN\_Send(0x111, left\_indicator\_active);
+
+break;
+
+case 8:
+
+AC\_cmd ^= 1;
+
+CAN\_Send(0x117, AC\_cmd);
+
+break;
+
+case 9:
+
+right\_indicator\_active ^= 1;
+
+CAN\_Send(0x109, right\_indicator\_active);
+
+CAN\_Send(0x110, right\_indicator\_active);
+
+break;
+
+case 10:
+
+wiper\_front\_motor\_cmd ^= 1;
+
+CAN\_Send(0x101, wiper\_front\_motor\_cmd);
+
+break;
+
+case 11:
+
+wiper\_back\_motor\_cmd ^= 1;
+
+CAN\_Send(0x102, wiper\_back\_motor\_cmd);
+
+break;
+
+case 12: // Forward Gear Toggle
+
+forward\_gear\_cmd ^= 1;
+
+if(forward\_gear\_cmd) rear\_gear\_cmd = 0;
+
+CAN\_Send(0x113, forward\_gear\_cmd);
+
+CAN\_Send(0x120, rear\_gear\_cmd);
+
+break;
+
+case 13: // Rear Gear Toggle
+
+rear\_gear\_cmd ^= 1;
+
+if(rear\_gear\_cmd) forward\_gear\_cmd = 0;
+
+CAN\_Send(0x120, rear\_gear\_cmd);
+
+CAN\_Send(0x113, forward\_gear\_cmd);
+
+break;
+
+}
+
+}
+
+}
+
+// EVENT: Horn Button
+
+if (buttons\[7\] \!= prev\_buttons\[7\]) {
+
+CAN\_Send(0x112, (uint8\_t)buttons\[7\]);
+
+}
+
+// EVENT: Steering Data Change
+
+// (int) first: a negative float cast straight to uint8\_t is undefined
+
+// in C; this way -10 becomes 246 (read it as int8\_t on the receiver).
+
+steering\_cmd = (uint8\_t)(int)steering\_value;
+
+if (steering\_cmd \!= prev\_steering\_cmd) {
+
+CAN\_Send(0x114, steering\_cmd);
+
+prev\_steering\_cmd = steering\_cmd;
+
+}
+
+for (int i = 0; i \< NUM\_BUTTONS; i++) {
+
+prev\_buttons\[i\] = buttons\[i\];
+
+}
+
+}
+
+data\_ready = 0;
+
+}
+
+/\* --- 2. EVENT-DRIVEN PHYSICAL HARDWARE PINS --- \*/
+
+Read\_Physical\_Inputs();
+
+if (pin\_front\_light \!= prev\_pin\_front\_light) {
+
+CAN\_Send(0x106, pin\_front\_light);
+
+prev\_pin\_front\_light = pin\_front\_light;
+
+}
+
+if (pin\_back\_light \!= prev\_pin\_back\_light) {
+
+CAN\_Send(0x107, pin\_back\_light);
+
+prev\_pin\_back\_light = pin\_back\_light;
+
+}
+
+if (pin\_hazard \!= prev\_pin\_hazard) {
+
+CAN\_Send(0x108, pin\_hazard);
+
+CAN\_Send(0x109, pin\_hazard);
+
+CAN\_Send(0x110, pin\_hazard);
+
+CAN\_Send(0x111, pin\_hazard);
+
+prev\_pin\_hazard = pin\_hazard;
+
+}
+
+if (pin\_parking \!= prev\_pin\_parking) {
+
+CAN\_Send(0x11B, pin\_parking);
+
+prev\_pin\_parking = pin\_parking;
+
+}
+
+if (pin\_charger\_lid == 1 && prev\_pin\_charger\_lid == 0) {
+
+if (charger\_lid\_motor\_cmd == 1) charger\_lid\_motor\_cmd = 2;
+
+else charger\_lid\_motor\_cmd = 1;
+
+CAN\_Send(0x105, charger\_lid\_motor\_cmd); // Sends 1 or 2, keeping state synced\!
+
+}
+
+prev\_pin\_charger\_lid = pin\_charger\_lid;
+
+Check\_And\_Send\_GPIO\_Status();
+
+/\* USER CODE END WHILE \*/
+
+/\* USER CODE BEGIN 3 \*/
+
+}
+
+/\* USER CODE END 3 \*/
+
+}
+
+void SystemClock\_Config(void)
+
+{
+
+RCC\_OscInitTypeDef RCC\_OscInitStruct = {0};
+
+RCC\_ClkInitTypeDef RCC\_ClkInitStruct = {0};
+
+RCC\_OscInitStruct.OscillatorType = RCC\_OSCILLATORTYPE\_HSE;
+
+RCC\_OscInitStruct.HSEState = RCC\_HSE\_ON;
+
+RCC\_OscInitStruct.HSEPredivValue = RCC\_HSE\_PREDIV\_DIV1;
+
+RCC\_OscInitStruct.HSIState = RCC\_HSI\_ON;
+
+RCC\_OscInitStruct.PLL.PLLState = RCC\_PLL\_ON;
+
+RCC\_OscInitStruct.PLL.PLLSource = RCC\_PLLSOURCE\_HSE;
+
+RCC\_OscInitStruct.PLL.PLLMUL = RCC\_PLL\_MUL9;
+
+if (HAL\_RCC\_OscConfig(\&RCC\_OscInitStruct) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+RCC\_ClkInitStruct.ClockType = RCC\_CLOCKTYPE\_HCLK|RCC\_CLOCKTYPE\_SYSCLK
+
+|RCC\_CLOCKTYPE\_PCLK1|RCC\_CLOCKTYPE\_PCLK2;
+
+RCC\_ClkInitStruct.SYSCLKSource = RCC\_SYSCLKSOURCE\_PLLCLK;
+
+RCC\_ClkInitStruct.AHBCLKDivider = RCC\_SYSCLK\_DIV1;
+
+RCC\_ClkInitStruct.APB1CLKDivider = RCC\_HCLK\_DIV2;
+
+RCC\_ClkInitStruct.APB2CLKDivider = RCC\_HCLK\_DIV1;
+
+if (HAL\_RCC\_ClockConfig(\&RCC\_ClkInitStruct, FLASH\_LATENCY\_2) \!= HAL\_OK)
+
+{
+
+Error\_Handler();
+
+}
+
+}
+
+/\* MX\_CAN\_Init() (can.c), MX\_USART2\_UART\_Init() (usart.c) and MX\_GPIO\_Init() (gpio.c) are generated from the configuration above \*/
+
+/\* End of File \*/
+
+## 11.7 Expected Output
+
+LabVIEW buttons: Pressing a panel button sends one frame with the ID from the message table; pressing it again sends the opposite state. Door and charger-lid motors alternate between 1 (open) and 2 (close).
+
+Horn and steering: The horn sends 1 while pressed and 0 when released; turning the steering wheel sends its new value on ID 0x114 only when it changes.
+
+Physical switches: Each switch change, held stable for 50 consecutive loop passes, sends one frame — for example the front-light switch on PB4 sends ID 0x106, which turns the light of Experiment 9 on and off.
+
+Feedback to LabVIEW: Every switch change also sends one line "\<hazard\> \<parking\> \<front light\> \<back light\> \<charger lid\>" back to LabVIEW.
+
+Activity LEDs: PA5 and PC13 toggle on every frame placed in a transmit mailbox.
+
+Robustness: A UART overrun or framing error does not stop reception, and frames that no node acknowledges never block the main loop for more than 10 ms.
+
+## 11.8 Observed Output
+
+The master was connected to the kit's CAN bus and to the LabVIEW front panel. Operating the panel buttons and the physical switches produced the corresponding CAN commands at the receiving nodes, and the switch states were reported back to LabVIEW, as expected.
+
+## 11.9 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. A CAN master was implemented on the STM32F103C8T6 that turns LabVIEW command lines received over interrupt-driven UART and debounced panel switches into one-byte CAN commands at 500 kbit/s, and reports the switch states back to the PC. Together with Experiment 9, it shows a complete CAN network: a master that only sends on a change of state, and receiving nodes that act on the identifiers they are responsible for.
+
+# Experiment 12: BLDC\_MOTOR\_DIRECTION
+
+## 12.1 AIM
+
+To reverse the direction of rotation of the BLDC motor of the JAN-KAI Motor Training Kit by changing only the sign of the commanded speed, using the six-step Hall-sensor drive of Experiment 10 on the STM32F405RGT6. A negative target\_rpm selects the second commutation table, which energises the phases in the opposite order for every Hall code, while the magnitude still sets the PWM duty. The exercise shows how direction is a property of the commutation sequence rather than of the PWM, and how to reverse a motor safely.
+
+## 12.2 Hardware and Software Requirements
+
+| Component | Description |
+| :-: | :-: |
+| Kit | JAN-KAI Motor Training Kit |
+| Controller | STM32F405RGT6 (Arm Cortex-M4F, LQFP64), run at 80 MHz |
+| Power stage | Three-phase inverter with gate driver, enabled by EN\_GATE (PB12) |
+| Motor | Three-phase BLDC motor, 4 pole pairs (8 magnets), Hall sensors H1, H2, H3 on PB4, PB5 and PC9 |
+| IDE | STM32CubeIDE with the integrated Device Configuration Tool (version 1.13.0 on the kit PC) |
+| Interfacing | ST-LINK debug probe (SWD) and the kit's DC supply, current-limited for the first run |
+
+## 12.3 Direction Control
+
+Motor\_SetSpeed() stores the commanded speed, takes the duty from its magnitude and sets dir from its sign: dir = −1 for target\_rpm ≥ 0 and dir = +1 for target\_rpm \< 0. On every valid Hall change the step is taken from comm\_table\_rev when dir \< 0 and from comm\_table when dir \> 0. For the same Hall code the two tables drive the phases in the opposite sense (see the commutation table in Experiment 10), so the stator field steps the other way round and the rotor follows it in the opposite direction.
+
+| target\_rpm | dir | Table used | Duty (of 2000) |
+| :-: | :-: | :-: | :-: |
+| \+500 … +2000 | −1 | comm\_table\_rev | 412 … 900 |
+| −500 … −2000 | \+1 | comm\_table | 412 … 900 (same magnitude) |
+| Limits | — | RPM\_MIN = −2000, RPM\_MAX = +2000 | 250 … 900 |
+
+current\_rpm is computed from the number of Hall changes and has no sign; the direction is seen from the rotation of the shaft and from the order in which hall\_code changes. Reverse the motor only from standstill: stop it with stop\_motor = 1, let it coast to rest, then start it with the new sign.
+
+## 12.4 Configuration
+
+The configuration is identical to Experiment 10 — the same clock, TIM1, Hall and EN\_GATE settings are used for both motor experiments.
+
+| Parameter | Value | Effect |
+| :-: | :-: | :-: |
+| Clock | HSE 8 MHz → PLL (M 4, N 80, P 2), APB2 ÷ 2 | SYSCLK = 80 MHz; TIM1 clock = 2 × 40 MHz = 80 MHz |
+| TIM1 Channels 1–3 | PWM Generation CHx CHxN | CH1/CH1N = PA8/PA7, CH2/CH2N = PA9/PB0, CH3/CH3N = PA10/PB1 |
+| Prescaler (PSC) | 0 | Counter clock = 80 MHz |
+| Counter Mode / Period (ARR) | Center Aligned mode1 / 2000 | PWM frequency = 80 MHz / (2 × 2000) = 20 kHz |
+| Repetition Counter / auto-reload preload | 1 / Enable | One update event per PWM period; ARR changes take effect at the update |
+| PWM channels 1–3 | PWM mode 1, Pulse 0, output compare preload Enable | CH and CHN polarity High, idle state Reset |
+| Dead Time | 40 | 40 × 12.5 ns = 500 ns between complementary edges |
+| Off-state selection (run / idle) | Enable | Disabled outputs are held at their inactive level |
+| Break / Automatic Output | Disabled | Outputs enabled by the HAL start calls |
+| PB4, PB5, PC9 (M0\_ENC\_A, M0\_ENC\_B, M0\_ENC\_Z) | GPIO\_EXTI, rising and falling edge, pull-up | Hall sensors H1, H2, H3, read by polling in the main loop |
+| PB12 (EN\_GATE) | GPIO\_Output, initial level Low | Gate driver off until Motor\_Start() |
+| SYS → Debug | Serial Wire (PA13, PA14) | ST-LINK connection |
+
+Figure 12.1: Device Configuration Tool — TIM1 channels 1 to 3 as PWM Generation CHx CHxN, prescaler 0, centre-aligned mode 1, period 2000 (motor\_speed\_auto.ioc)
+
+Figure 12.2: TIM1 parameter settings — dead time 40 and PWM Generation channels 1 to 3 (PWM mode 1, output compare preload enabled, CH and CHN polarity high)
+
+## 12.5 Execution Procedure
+
+1\. Safety: Set the kit supply to a low current limit and keep the motor shaft clear. Never reverse the motor while it is turning; stop it first and let it come to rest.
+
+2\. Project setup: Open the motor\_speed\_auto project of Experiment 10; the configuration is unchanged.
+
+3\. Forward run: Build and run the program with the positive profile of Experiment 10. Add target\_rpm, current\_rpm, duty and hall\_code to Live Expressions and note the direction of rotation and the order of the hall\_code values.
+
+4\. Stop: Write stop\_motor = 1 in Live Expressions and wait until the motor has stopped.
+
+5\. Reverse profile: Change profile\_rpm\[\] to the same speeds with a negative sign, as in the listing below (the code comment says: "Use negative values for the other direction"). Rebuild and program the controller.
+
+6\. Reverse run: Run the program and confirm that target\_rpm is negative, that the duty values are the same as in the forward run, and that the motor turns the other way with the hall\_code values changing in the opposite order.
+
+## 12.6 Source Code
+
+/\* AUTHOR: IMMANUEL DAVID
+
+REF: GTE-FD-01
+
+PROJECT: BLDC MOTOR DIRECTION — STM32F405RGT6 (LAB 12)
+
+Same program as Experiment 10; only the sign of profile\_rpm\[\] changes. Direction-related parts shown. \*/
+
+\#define RPM\_MIN -2000 //-1000//
+
+\#define RPM\_MAX 2000 // 1000 //
+
+/\* Experiment 12: negative speeds = reverse direction (Experiment 10 uses the positive values) \*/
+
+static const int16\_t profile\_rpm\[\] = { -500, -1000, -1500, -2000, -1500, -1000 };
+
+const uint8\_t comm\_table\[8\] = { 0xFF, 5, 3, 4, 1, 0, 2, 0xFF };
+
+const uint8\_t comm\_table\_rev\[8\] = { 0xFF, 2, 0, 1, 4, 3, 5, 0xFF };
+
+/\* target\_rpm -\> duty and direction \*/
+
+static void Motor\_SetSpeed(int16\_t rpm)
+
+{
+
+if (rpm \> RPM\_MAX) rpm = RPM\_MAX;
+
+if (rpm \< RPM\_MIN) rpm = RPM\_MIN;
+
+target\_rpm = rpm;
+
+duty = Duty\_FromRPM(rpm);
+
+dir = (rpm \>= 0) ? -1 : 1;
+
+}
+
+/\* Enable the gate driver and energise the step for the rotor's present
+
+\* position, so the motor starts from standstill without a push. \*/
+
+static void Motor\_Start(void)
+
+{
+
+uint8\_t hall;
+
+uint8\_t step;
+
+HAL\_GPIO\_WritePin(EN\_GATE\_GPIO\_Port, EN\_GATE\_Pin, GPIO\_PIN\_SET);
+
+HAL\_Delay(100);
+
+motor\_running = 1;
+
+hall = Motor\_ReadHall();
+
+last\_hall = hall;
+
+if (hall \!= 0 && hall \!= 7)
+
+{
+
+step = (dir \> 0) ? comm\_table\[hall\] : comm\_table\_rev\[hall\];
+
+if (step \!= 0xFF)
+
+Motor\_Commutate(step, duty);
+
+}
+
+}
+
+/\* All six FETs off, gate driver off: the motor coasts to a stop \*/
+
+static void Motor\_Stop(void)
+
+{
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_1);
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_2);
+
+HAL\_TIM\_PWM\_Stop (\&htim1, TIM\_CHANNEL\_3);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_1);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_2);
+
+HAL\_TIMEx\_PWMN\_Stop(\&htim1, TIM\_CHANNEL\_3);
+
+HAL\_GPIO\_WritePin(EN\_GATE\_GPIO\_Port, EN\_GATE\_Pin, GPIO\_PIN\_RESET);
+
+motor\_running = 0;
+
+}
+
+/\* main loop — commutation on every valid Hall change \*/
+
+/\* Only commutate on a genuine, valid Hall transition \*/
+
+if (hall \!= last\_hall && hall \!= 0 && hall \!= 7)
+
+{
+
+if (motor\_running)
+
+{
+
+uint8\_t step = (dir \> 0) ? comm\_table\[hall\] : comm\_table\_rev\[hall\];
+
+if (step \!= 0xFF)
+
+Motor\_Commutate(step, duty);
+
+}
+
+last\_hall = hall;
+
+last\_edge = now;
+
+win\_edges++;
+
+}
+
+/\* Duty\_FromRPM(), Motor\_ReadHall(), Motor\_Commutate(), the profile, stall check and speed measurement are identical to Experiment 10 \*/
+
+/\* End of File \*/
+
+## 12.7 Expected Output
+
+Forward run: With positive target\_rpm the motor turns in one direction through the same 500 → 2000 → 500 rpm profile as Experiment 10.
+
+Reverse run: With negative target\_rpm the motor turns in the opposite direction; the duty values (412, 575, 737, 900) are the same because they depend only on the magnitude.
+
+Hall sequence: hall\_code steps through the same six codes in both runs, but in the opposite order.
+
+Measured speed: current\_rpm shows similar values in both directions, since it counts Hall changes and carries no sign.
+
+Protection: The stall check of Experiment 10 still applies: if the rotor does not follow, the outputs switch off within 1 s and motor\_fault reads 1.
+
+## 12.8 Observed Output
+
+The program was run first with positive and then with negative profile speeds. The motor turned in one direction with positive target\_rpm and in the opposite direction with negative target\_rpm, at the same duty values, as expected.
+
+## 12.9 Result and Conclusion
+
+All steps of the experiment were completed and the output came out as expected. The direction of the BLDC motor was reversed on the STM32F405RGT6 purely in software, by the sign of the commanded speed selecting the reverse commutation table, with no change to the PWM configuration or the wiring. The experiment shows that the commutation order, not the PWM, sets the direction, and that the motor must be stopped before it is reversed.
+
+Page of
