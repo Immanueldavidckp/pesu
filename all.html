@@ -355,6 +355,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <main><h1>PESU Firmware Lab Exam: every code + how to set up the config</h1>
 <p>Made 16 Dec 2026 for the exam on 17 Dec 2026. Order = your exam list. For each experiment:
 <strong>Config</strong> (what to click in SysConfig / the .ioc) → <strong>Steps</strong> → <strong>Code</strong> → <strong>What you should see</strong>.</p>
+<p><strong>Code files:</strong> folders <code>c2000/</code>, <code>stm/</code>, <code>mpu/</code>, <code>can/</code>, <code>motor/</code>. Each has one small file per experiment (<code>led.c</code>, <code>adc.c</code>, <code>pwm.c</code>, ...) and one <code>main.c</code> (<code>main.py</code> for the MPU) with all of them, picked with <code>EXP</code>.</p>
 <p><strong>Where the code comes from (so you know how far to trust it)</strong></p>
 <table>
 <thead>
@@ -366,7 +367,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <tbody>
 <tr>
 <td>MANUAL</td>
-<td>Taken from your own lab manuals (<code>lab_manuals/</code>), the code you ran in class</td>
+<td>Taken from your own lab manuals (<code>lab/manuals/</code>), the code you ran in class</td>
 </tr>
 <tr>
 <td>REPO</td>
@@ -2175,7 +2176,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <span class="p">}</span>
 </code></pre></div>
 
-<p>Note: <code>F280049C/noconfig_main.c</code> in this repo (your older phase-shift file) does <strong>not build</strong> for the F280049C: it calls <code>SysCtl_setEPWMClockDivider()</code>, which this chip does not have (on F28004x the ePWM clock is SYSCLK itself). The version above is the same idea with that fixed.</p>
+<p>Note: <code>c2000/old/noconfig.c</code> in this repo (your older phase-shift file) does <strong>not build</strong> for the F280049C: it calls <code>SysCtl_setEPWMClockDivider()</code>, which this chip does not have (on F28004x the ePWM clock is SYSCLK itself). The version above is the same idea with that fixed.</p>
 <p><strong>Viva in one line each</strong>
 - Dead band: delay between turning one switch of a leg off and the other on, so both never conduct together (shoot-through).
 - RED / FED: rising-edge delay / falling-edge delay, counted in TBCLK cycles.
@@ -2742,7 +2743,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>Acknowledgement: Every phase of the transaction is acknowledged by the DS3231, so the timestamp stream continues uninterrupted.</p>
 <hr />
 <p><a id="c13"></a></p>
-<h3>C13. Temperature with RTD: PT100 + MAX31865 over SPI (REPO: <code>F280049C/RTD/main.c</code>)</h3>
+<h3>C13. Temperature with RTD: PT100 + MAX31865 over SPI (REPO: <code>c2000/rtd.c</code>)</h3>
 <p><strong>Config (SysConfig, from your class screenshot)</strong></p>
 <table>
 <thead>
@@ -3077,7 +3078,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p><strong>Key formulas:</strong> R = raw / 32768 × Rref (Rref = 430 Ω for PT100). Quick estimate T ≈ (R − 100) / 0.385. The code uses the exact Callendar-Van Dusen equation. C28x SPI sends the top bits of the 16-bit register, so an 8-bit byte is written as <code>byte &lt;&lt; 8</code>.</p>
 <hr />
 <p><a id="c14"></a></p>
-<h3>C14. Watchdog (REPO: <code>F280049C/watchdog.c</code>)</h3>
+<h3>C14. Watchdog (REPO: <code>c2000/wdog.c</code>)</h3>
 <p><strong>Config:</strong> no SysConfig settings are needed, everything is done in code (your CCS project only has an empty WATCHDOG instance <code>myWATCHDOG0</code>; you can leave the <code>.syscfg</code> empty). The code does not include <code>board.h</code>.</p>
 <p><strong>Idea:</strong> the watchdog is a counter that resets the chip when it overflows. The program must "service" it before that: write the keys 0x55 then 0xAA to WDKEY. <code>SysCtl_serviceWatchdog()</code> does both; in your file the pair <code>SysCtl_enableWatchdogReset()</code> (0x55) + <code>SysCtl_resetWatchdog()</code> (0xAA) is the same thing in two steps. Here it is put in <strong>interrupt mode</strong>: instead of resetting, it raises the WAKE interrupt, so you can see it fire in the debugger.</p>
 <p><strong>Steps</strong>
@@ -3274,7 +3275,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>SysConfig setup: Open lab_f28004x_launchpad.syscfg, add one instance under ANALOG → DAC, select DACA, VDAC reference voltage and Load on next SYSCLK, set the shadow value to 0 and tick Enable Output. Rename the instance to DAC0, save, and confirm that board.c and board.h are regenerated without conflicts.</p>
 </li>
 <li>
-<p>Waveform selection: In the application source (<code>c2000/15-18_dac_waveforms.c</code> in the course repository) set #define WAVE WAVE_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.</p>
+<p>Waveform selection: In the application source (<code>c2000/dac.c</code> in the course repository) set #define WAVE WAVE_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.</p>
 </li>
 <li>
 <p>Source implementation: Call Device_init(), Device_initGPIO(), Interrupt_initModule(), Interrupt_initVectorTable() and Board_init(). In the endless loop write dacValue to the shadow register, add dir × 32, reverse dir at 4095 and at 0, and wait 25 µs.</p>
@@ -3420,7 +3421,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>SysConfig check: Open lab_f28004x_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.</p>
 </li>
 <li>
-<p>Waveform selection: In the application source (<code>c2000/15-18_dac_waveforms.c</code> in the course repository) set #define WAVE WAVE_SINE. The file holds all four DAC programs; only the selected block is compiled.</p>
+<p>Waveform selection: In the application source (<code>c2000/dac.c</code> in the course repository) set #define WAVE WAVE_SINE. The file holds all four DAC programs; only the selected block is compiled.</p>
 </li>
 <li>
 <p>Source implementation: Include math.h. For i = 0 … 255 compute 2048 + 2047 × sinf(2π·i/256), write the result to the DAC shadow register and wait 25 µs; repeat forever.</p>
@@ -3556,7 +3557,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>SysConfig check: Open lab_f28004x_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.</p>
 </li>
 <li>
-<p>Waveform selection: In the application source (<code>c2000/15-18_dac_waveforms.c</code> in the course repository) set #define WAVE WAVE_RAMP. The file holds all four DAC programs; only the selected block is compiled.</p>
+<p>Waveform selection: In the application source (<code>c2000/dac.c</code> in the course repository) set #define WAVE WAVE_RAMP. The file holds all four DAC programs; only the selected block is compiled.</p>
 </li>
 <li>
 <p>Source implementation: In the endless loop write dacValue to the shadow register, add 4, reset it to 0 once it reaches 4095, and wait 10 µs.</p>
@@ -3689,7 +3690,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>SysConfig check: Open lab_f28004x_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.</p>
 </li>
 <li>
-<p>Waveform selection: In the application source (<code>c2000/15-18_dac_waveforms.c</code> in the course repository) set #define WAVE WAVE_STAIR. The file holds all four DAC programs; only the selected block is compiled.</p>
+<p>Waveform selection: In the application source (<code>c2000/dac.c</code> in the course repository) set #define WAVE WAVE_STAIR. The file holds all four DAC programs; only the selected block is compiled.</p>
 </li>
 <li>
 <p>Source implementation: In the endless loop write dacValue to the shadow register, add dir × 256, clamp to 4095 and reverse at the top, clamp to 0 and reverse at the bottom, then wait 500 µs.</p>
@@ -4451,7 +4452,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>Overrun behaviour: Pasting a block larger than 255 bytes in one burst increments the dropped counter visible under stats, while reception continues without needing a reset.</p>
 <hr />
 <p><a id="s4"></a></p>
-<h3>S4. ADC by polling (REPO: <code>STM32F767ZI/adc.c</code>)</h3>
+<h3>S4. ADC by polling (REPO: <code>stm/old/adc.c</code>)</h3>
 <p><strong>Config (.ioc)</strong></p>
 <table>
 <thead>
@@ -5254,7 +5255,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p><strong>Viva:</strong> BCD to decimal = (x &gt;&gt; 4) × 10 + (x &amp; 0x0F). <code>HAL_I2C_Mem_Read</code> does: START, address + W, register 0x00, repeated START, address + R, 7 bytes, NACK on the last, STOP. Why pull-ups: I2C pins are open-drain, they only pull low. (The STM32 also has an internal RTC, but that is a different peripheral and needs no I2C.)</p>
 <hr />
 <p><a id="s8"></a></p>
-<h3>S8. Hardware interrupt from the push button: EXTI (REPO: <code>STM32F767ZI/interrupt/main.c</code>)</h3>
+<h3>S8. Hardware interrupt from the push button: EXTI (REPO: <code>stm/int.c</code>)</h3>
 <p><strong>Config (.ioc)</strong></p>
 <table>
 <thead>
@@ -5420,7 +5421,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>Clock: In Clock Configuration select the 8 MHz HSE bypass input from the ST-LINK and set the PLL for SYSCLK = 216 MHz (APB1 ÷ 4, APB2 ÷ 2). Save to regenerate the code.</p>
 </li>
 <li>
-<p>Waveform selection: In Core/Src/main.c (<code>stm32/09-12_dac_waveforms.c</code> in the course repository) set #define WAVE WAVE_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.</p>
+<p>Waveform selection: In Core/Src/main.c (<code>stm/dac.c</code> in the course repository) set #define WAVE WAVE_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.</p>
 </li>
 <li>
 <p>Application code: Start the converter with HAL_DAC_Start(&amp;hdac, DAC_CHANNEL_1) inside USER CODE BEGIN 2, then in the loop write dacValue, increment it to 4095 and decrement it back to 0.</p>
@@ -5625,7 +5626,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).</p>
 </li>
 <li>
-<p>Waveform selection: In Core/Src/main.c (<code>stm32/09-12_dac_waveforms.c</code> in the course repository) set #define WAVE WAVE_SINE. Only the selected block is compiled.</p>
+<p>Waveform selection: In Core/Src/main.c (<code>stm/dac.c</code> in the course repository) set #define WAVE WAVE_SINE. Only the selected block is compiled.</p>
 </li>
 <li>
 <p>Source implementation: Include math.h and define SAMPLES = 100 and PI. For i = 0 … 99 compute angle = 2π·i/100 and 2047.5 + 2047.5 × sinf(angle), write the code with HAL_DAC_SetValue() and call HAL_Delay(1); repeat forever.</p>
@@ -5770,7 +5771,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).</p>
 </li>
 <li>
-<p>Waveform selection: In Core/Src/main.c (<code>stm32/09-12_dac_waveforms.c</code> in the course repository) set #define WAVE WAVE_RAMP. Only the selected block is compiled.</p>
+<p>Waveform selection: In Core/Src/main.c (<code>stm/dac.c</code> in the course repository) set #define WAVE WAVE_RAMP. Only the selected block is compiled.</p>
 </li>
 <li>
 <p>Source implementation: In the endless loop write every code from 0 to 4095 with HAL_DAC_SetValue(), then write 0 to reset the output.</p>
@@ -5921,7 +5922,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <p>Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).</p>
 </li>
 <li>
-<p>Waveform selection: In Core/Src/main.c (<code>stm32/09-12_dac_waveforms.c</code> in the course repository) set #define WAVE WAVE_STAIR. Only the selected block is compiled.</p>
+<p>Waveform selection: In Core/Src/main.c (<code>stm/dac.c</code> in the course repository) set #define WAVE WAVE_STAIR. Only the selected block is compiled.</p>
 </li>
 <li>
 <p>Source implementation: In the outer loop write dacValue, add 512 and wait 100 ms. When the value reaches 4095, clamp it and enter the inner loop, which writes the value, waits 100 ms and subtracts 512 until it reaches 0.</p>
@@ -6272,7 +6273,7 @@ network={
 - Needs internet (public broker <code>broker.hivemq.com</code>, port 1883): do M1 (Wi-Fi) first. <code>pip install paho-mqtt</code> gives version 2, which is why <code>mqtt.CallbackAPIVersion.VERSION2</code> is in <code>Client(...)</code>.</p>
 <hr />
 <p><a id="m4"></a></p>
-<h3>M4. Snap7: read a Siemens S7 PLC over Ethernet (REPO: <code>STM32MP135/snap7.py</code>)</h3>
+<h3>M4. Snap7: read a Siemens S7 PLC over Ethernet (REPO: <code>mpu/plc.py</code>)</h3>
 <p><strong>Config (no file to generate; 3 things must match the PLC)</strong></p>
 <table>
 <thead>

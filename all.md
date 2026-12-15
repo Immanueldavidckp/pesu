@@ -3,11 +3,13 @@
 Made 16 Dec 2026 for the exam on 17 Dec 2026. Order = your exam list. For each experiment:
 **Config** (what to click in SysConfig / the .ioc) → **Steps** → **Code** → **What you should see**.
 
+**Code files:** folders `c2000/`, `stm/`, `mpu/`, `can/`, `motor/`. Each has one small file per experiment (`led.c`, `adc.c`, `pwm.c`, ...) and one `main.c` (`main.py` for the MPU) with all of them, picked with `EXP`.
+
 **Where the code comes from (so you know how far to trust it)**
 
 | Mark | Meaning |
 |---|---|
-| MANUAL | Taken from your own lab manuals (`lab_manuals/`), the code you ran in class |
+| MANUAL | Taken from your own lab manuals (`lab/manuals/`), the code you ran in class |
 | REPO | Your own file in this repo or CubeIDE workspace |
 | NEW | Not in the manuals. Written now and **compile-checked** (TI `cl2000` for C2000, `arm-none-eabi-gcc` for STM32) but **not run on a board**. Try it once in the lab before the exam if you can |
 
@@ -1430,7 +1432,7 @@ static void setSlavePhase(uint16_t deg)
 }
 ```
 
-Note: `F280049C/noconfig_main.c` in this repo (your older phase-shift file) does **not build** for the F280049C: it calls `SysCtl_setEPWMClockDivider()`, which this chip does not have (on F28004x the ePWM clock is SYSCLK itself). The version above is the same idea with that fixed.
+Note: `c2000/old/noconfig.c` in this repo (your older phase-shift file) does **not build** for the F280049C: it calls `SysCtl_setEPWMClockDivider()`, which this chip does not have (on F28004x the ePWM clock is SYSCLK itself). The version above is the same idea with that fixed.
 
 **Viva in one line each**
 - Dead band: delay between turning one switch of a leg off and the other on, so both never conduct together (shoot-through).
@@ -1819,7 +1821,7 @@ Acknowledgement: Every phase of the transaction is acknowledged by the DS3231, s
 
 <a id="c13"></a>
 
-### C13. Temperature with RTD: PT100 + MAX31865 over SPI (REPO: `F280049C/RTD/main.c`)
+### C13. Temperature with RTD: PT100 + MAX31865 over SPI (REPO: `c2000/rtd.c`)
 
 **Config (SysConfig, from your class screenshot)**
 
@@ -2130,7 +2132,7 @@ void main(void)
 
 <a id="c14"></a>
 
-### C14. Watchdog (REPO: `F280049C/watchdog.c`)
+### C14. Watchdog (REPO: `c2000/wdog.c`)
 
 **Config:** no SysConfig settings are needed, everything is done in code (your CCS project only has an empty WATCHDOG instance `myWATCHDOG0`; you can leave the `.syscfg` empty). The code does not include `board.h`.
 
@@ -2312,7 +2314,7 @@ The same SysConfig set-up is used for all four C2000 DAC experiments (1 to 4); o
 
 2. SysConfig setup: Open lab_f28004x_launchpad.syscfg, add one instance under ANALOG → DAC, select DACA, VDAC reference voltage and Load on next SYSCLK, set the shadow value to 0 and tick Enable Output. Rename the instance to DAC0, save, and confirm that board.c and board.h are regenerated without conflicts.
 
-3. Waveform selection: In the application source (`c2000/15-18_dac_waveforms.c` in the course repository) set #define WAVE WAVE_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.
+3. Waveform selection: In the application source (`c2000/dac.c` in the course repository) set #define WAVE WAVE_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.
 
 4. Source implementation: Call Device_init(), Device_initGPIO(), Interrupt_initModule(), Interrupt_initVectorTable() and Board_init(). In the endless loop write dacValue to the shadow register, add dir × 32, reverse dir at 4095 and at 0, and wait 25 µs.
 
@@ -2411,7 +2413,7 @@ The same SysConfig set-up is used for all four C2000 DAC experiments (1 to 4); o
 
 2. SysConfig check: Open lab_f28004x_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.
 
-3. Waveform selection: In the application source (`c2000/15-18_dac_waveforms.c` in the course repository) set #define WAVE WAVE_SINE. The file holds all four DAC programs; only the selected block is compiled.
+3. Waveform selection: In the application source (`c2000/dac.c` in the course repository) set #define WAVE WAVE_SINE. The file holds all four DAC programs; only the selected block is compiled.
 
 4. Source implementation: Include math.h. For i = 0 … 255 compute 2048 + 2047 × sinf(2π·i/256), write the result to the DAC shadow register and wait 25 µs; repeat forever.
 
@@ -2503,7 +2505,7 @@ The same SysConfig set-up is used for all four C2000 DAC experiments (1 to 4); o
 
 2. SysConfig check: Open lab_f28004x_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.
 
-3. Waveform selection: In the application source (`c2000/15-18_dac_waveforms.c` in the course repository) set #define WAVE WAVE_RAMP. The file holds all four DAC programs; only the selected block is compiled.
+3. Waveform selection: In the application source (`c2000/dac.c` in the course repository) set #define WAVE WAVE_RAMP. The file holds all four DAC programs; only the selected block is compiled.
 
 4. Source implementation: In the endless loop write dacValue to the shadow register, add 4, reset it to 0 once it reaches 4095, and wait 10 µs.
 
@@ -2592,7 +2594,7 @@ The same SysConfig set-up is used for all four C2000 DAC experiments (1 to 4); o
 
 2. SysConfig check: Open lab_f28004x_launchpad.syscfg and confirm the DAC0 instance from Experiment 1 (DACA, VDAC reference, load on next SYSCLK, output enabled). Save and confirm that board.c and board.h are regenerated.
 
-3. Waveform selection: In the application source (`c2000/15-18_dac_waveforms.c` in the course repository) set #define WAVE WAVE_STAIR. The file holds all four DAC programs; only the selected block is compiled.
+3. Waveform selection: In the application source (`c2000/dac.c` in the course repository) set #define WAVE WAVE_STAIR. The file holds all four DAC programs; only the selected block is compiled.
 
 4. Source implementation: In the endless loop write dacValue to the shadow register, add dir × 256, clamp to 4095 and reverse at the top, clamp to 0 and reverse at the bottom, then wait 500 µs.
 
@@ -3222,7 +3224,7 @@ Overrun behaviour: Pasting a block larger than 255 bytes in one burst increments
 
 <a id="s4"></a>
 
-### S4. ADC by polling (REPO: `STM32F767ZI/adc.c`)
+### S4. ADC by polling (REPO: `stm/old/adc.c`)
 
 **Config (.ioc)**
 
@@ -3902,7 +3904,7 @@ int main(void)
 
 <a id="s8"></a>
 
-### S8. Hardware interrupt from the push button: EXTI (REPO: `STM32F767ZI/interrupt/main.c`)
+### S8. Hardware interrupt from the push button: EXTI (REPO: `stm/int.c`)
 
 **Config (.ioc)**
 
@@ -4014,7 +4016,7 @@ The same Device Configuration Tool set-up is used for all four STM32 DAC experim
 
 4. Clock: In Clock Configuration select the 8 MHz HSE bypass input from the ST-LINK and set the PLL for SYSCLK = 216 MHz (APB1 ÷ 4, APB2 ÷ 2). Save to regenerate the code.
 
-5. Waveform selection: In Core/Src/main.c (`stm32/09-12_dac_waveforms.c` in the course repository) set #define WAVE WAVE_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.
+5. Waveform selection: In Core/Src/main.c (`stm/dac.c` in the course repository) set #define WAVE WAVE_TRIANGLE. The file holds all four DAC programs; only the selected block is compiled.
 
 6. Application code: Start the converter with HAL_DAC_Start(&hdac, DAC_CHANNEL_1) inside USER CODE BEGIN 2, then in the loop write dacValue, increment it to 4095 and decrement it back to 0.
 
@@ -4173,7 +4175,7 @@ The same Device Configuration Tool set-up is used for all four STM32 DAC experim
 
 2. Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).
 
-3. Waveform selection: In Core/Src/main.c (`stm32/09-12_dac_waveforms.c` in the course repository) set #define WAVE WAVE_SINE. Only the selected block is compiled.
+3. Waveform selection: In Core/Src/main.c (`stm/dac.c` in the course repository) set #define WAVE WAVE_SINE. Only the selected block is compiled.
 
 4. Source implementation: Include math.h and define SAMPLES = 100 and PI. For i = 0 … 99 compute angle = 2π·i/100 and 2047.5 + 2047.5 × sinf(angle), write the code with HAL_DAC_SetValue() and call HAL_Delay(1); repeat forever.
 
@@ -4276,7 +4278,7 @@ The same Device Configuration Tool set-up is used for all four STM32 DAC experim
 
 2. Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).
 
-3. Waveform selection: In Core/Src/main.c (`stm32/09-12_dac_waveforms.c` in the course repository) set #define WAVE WAVE_RAMP. Only the selected block is compiled.
+3. Waveform selection: In Core/Src/main.c (`stm/dac.c` in the course repository) set #define WAVE WAVE_RAMP. Only the selected block is compiled.
 
 4. Source implementation: In the endless loop write every code from 0 to 4095 with HAL_DAC_SetValue(), then write 0 to reset the output.
 
@@ -4382,7 +4384,7 @@ The same Device Configuration Tool set-up is used for all four STM32 DAC experim
 
 2. Configuration check: In the .ioc file confirm the DAC settings of Experiment 5 (OUT1 Configuration ticked, Output Buffer Enable, Trigger None).
 
-3. Waveform selection: In Core/Src/main.c (`stm32/09-12_dac_waveforms.c` in the course repository) set #define WAVE WAVE_STAIR. Only the selected block is compiled.
+3. Waveform selection: In Core/Src/main.c (`stm/dac.c` in the course repository) set #define WAVE WAVE_STAIR. Only the selected block is compiled.
 
 4. Source implementation: In the outer loop write dacValue, add 512 and wait 100 ms. When the value reaches 4095, clamp it and enter the inner loop, which writes the value, waits 100 ms and subtracts 512 until it reaches 0.
 
@@ -4759,7 +4761,7 @@ Subscriber: The subscriber prints "connected to broker" and then one line per re
 
 <a id="m4"></a>
 
-### M4. Snap7: read a Siemens S7 PLC over Ethernet (REPO: `STM32MP135/snap7.py`)
+### M4. Snap7: read a Siemens S7 PLC over Ethernet (REPO: `mpu/plc.py`)
 
 **Config (no file to generate; 3 things must match the PLC)**
 
