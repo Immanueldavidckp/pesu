@@ -1,9 +1,10 @@
-CONFIG FILE FOR  can/master.c
+NOTES FOR  can/master.c
 Board: CAN training kit, STM32F103C8
-STM32CubeIDE: open the .ioc file of the project, set what is listed under CONFIG, save (Generate Code).
+The real config file is master.ioc beside this file: open it in STM32CubeIDE
+(File > New > STM32 Project from an Existing STM32CubeMX Configuration File (.ioc)).
+It already has the settings listed under CONFIG below; the table is here so you can check or redo them by hand.
 
-NOTE: master.ioc beside this file has NO prescaler set (default 16 = 125 kbit/s).
-Set Prescaler 4 as in the CONFIG table below to talk to the 500 kbit/s nodes.
+master.ioc is the class CAN_UART project with the CAN prescaler changed from 16 to 4 (500 kbit/s).
 
 N2. CAN MASTER WITH UART (MANUAL B EXP 11: CAN_MASTER_UART)
 ===========================================================

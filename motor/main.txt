@@ -1,5 +1,6 @@
-CONFIG FILE FOR  motor/main.c   (every experiment of this board)
+NOTES FOR  motor/main.c   (every experiment of this board)
 Board: Motor training kit, STM32F405RG
+There is no main.ioc: open the .ioc of the experiment you picked with EXP (led.ioc, adc.ioc, ...).
 
 GENERAL: HOW TO SET UP THE CONFIG
 =================================

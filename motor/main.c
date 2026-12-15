@@ -1,5 +1,5 @@
 /*
- * Motor training kit, STM32F405RG, BLDC (STM32CubeIDE), all with motor.ioc
+ * Motor training kit, STM32F405RG, BLDC (STM32CubeIDE), all with the same .ioc (speed.ioc)
  * EVERY experiment of this board in one file.
  *
  * Change EXP below to the experiment you want. Only that part is compiled.

@@ -4,7 +4,7 @@
  *
  * Change EXP below to the experiment you want. Only that part is compiled.
  * Each part is the main.c of its own project; the matching .ioc is beside it
- * (light.ioc, master.ioc, door.ioc, gear.ioc). master.ioc has CAN prescaler 16: set it to 4.
+ * (light.ioc, master.ioc, door.ioc, gear.ioc), all set to 500 kbit/s (prescaler 4).
  *
  *   EXP value         experiment                          same code alone in
  *   EXP_LIGHT        Front light node (ID 0x106)         light.c

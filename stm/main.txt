@@ -1,5 +1,6 @@
-CONFIG FILE FOR  stm/main.c   (every experiment of this board)
+NOTES FOR  stm/main.c   (every experiment of this board)
 Board: STM32 NUCLEO-F767ZI
+There is no main.ioc: open the .ioc of the experiment you picked with EXP (led.ioc, adc.ioc, ...).
 
 GENERAL: HOW TO SET UP THE CONFIG
 =================================

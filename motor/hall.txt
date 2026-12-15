@@ -1,6 +1,8 @@
-CONFIG FILE FOR  motor/hall.c
+NOTES FOR  motor/hall.c
 Board: Motor training kit, STM32F405RG
-STM32CubeIDE: open the .ioc file of the project, set what is listed under CONFIG, save (Generate Code).
+The real config file is hall.ioc beside this file: open it in STM32CubeIDE
+(File > New > STM32 Project from an Existing STM32CubeMX Configuration File (.ioc)).
+It already has the settings listed under CONFIG below; the table is here so you can check or redo them by hand.
 
 K1B. FINDING THE DIRECTION OF ROTATION FROM THE HALL SENSORS (NEW, SMALL ADD-ON)
 ------------------------------------------------------------------------------
