@@ -2,7 +2,10 @@
 
 Six folders. Each board folder has **one small file per experiment** and **one `main.c` with all of them**
 (set `EXP` at the top of `main.c`; for the MPU set `RUN` in `main.py`).
-Config steps (SysConfig / `.ioc` / Linux) and expected results: [`all.md`](all.md), or `all.html` in a browser.
+**Config:** every code file has a `.config` text file with the same name (`led.c` → `led.config`, `main.c` → `main.config`):
+what to set in SysConfig / the `.ioc`, the steps and the expected result. Everything together: [`all.md`](all.md), or `all.html` in a browser.
+
+**MPU:** the Wi-Fi commands and the library install commands are in comments at the top of every `mpu/*.py` file.
 
 Download everything:
 
@@ -11,6 +14,7 @@ wget https://github.com/Immanueldavidckp/pesu/archive/refs/heads/sa.zip
 ```
 
 One file: `wget https://raw.githubusercontent.com/Immanueldavidckp/pesu/sa/c2000/led.c`
+Its config: `wget https://raw.githubusercontent.com/Immanueldavidckp/pesu/sa/c2000/led.config`
 
 | Folder | Board | Files |
 |---|---|---|
